@@ -43,7 +43,7 @@ To uninstall, delete the `drshim` folder and the launcher. The original `robocop
 
 ## CrossOver settings
 
-Windows 10 64-bit bottle, Graphics **DXMT**, MSync off (see Limits), DLSS off, High Resolution Mode off.
+Windows 10 64-bit bottle, Graphics **DXMT**, MSync on, DLSS off, High Resolution Mode off.
 
 Graphics backends compared on the base M4 Mac mini, same level, 1920x1200, about three minutes each (on Hotfix-11):
 
@@ -76,7 +76,7 @@ If something goes wrong, those two files and `drgate.log` are what to attach to 
 
 ## Limits
 
-- The freeze is not gone. In tutorials and solo modes it has not come back in more than a dozen sessions, where before it showed up in roughly every second or third. In sessions that load the Practice Range it still happens often: fifteen times in one night. Turning **MSync off** stopped one kind (two runs of 11 and 8 level restarts without it, against a freeze within 2 to 5 restarts in each of four runs with MSync on) and cost no frame rate. It can still freeze there on a restart, when switching apps during a load, or on Esc. D3DMetal was no better. The cause is not found yet.
+- The freeze is not gone. In tutorials and solo modes it has not come back in more than a dozen sessions, where before it showed up in roughly every second or third. In sessions that load the Practice Range it still happens often: fifteen times in one night. If you use the Practice Range, turning MSync off stopped one kind (two runs of 11 and 8 level restarts without it, against a freeze within 2 to 5 restarts in each of four runs with MSync on). It can still freeze there on a restart, when switching apps during a load, or on Esc, and MSync off may cost frame rate in other levels (51 fps in the hunter tutorial in the one run I measured), so I leave it on otherwise. D3DMetal was no better. The cause is not found yet.
 - One crash is unexplained. Four times in about thirty sessions the game crashed failing to read one of its own variables (`c0000005 @ Evolve.exe+0x2eb700`, `+0x26d700`, `+0xe07800`): three times in a tutorial level, once in the Practice Range. I could not make it happen on purpose.
 - Exclusive fullscreen with app switching is not retested; borderless window is what was used.
 - 2560x1440 on a base M4 is borderline.
