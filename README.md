@@ -43,7 +43,7 @@ To uninstall, delete the `drshim` folder and the launcher. The original `robocop
 
 ## CrossOver settings
 
-Windows 10 64-bit bottle, Graphics **DXMT**, MSync on, DLSS off, High Resolution Mode off.
+Windows 10 64-bit bottle, Graphics **DXMT**, MSync off (see Limits), DLSS off, High Resolution Mode off.
 
 Graphics backends compared on the base M4 Mac mini, same level, 1920x1200, about three minutes each (on Hotfix-11):
 
@@ -76,8 +76,8 @@ If something goes wrong, those two files and `drgate.log` are what to attach to 
 
 ## Limits
 
-- The freeze is not gone. In tutorials and solo modes it has not come back in more than a dozen sessions, where before it showed up in roughly every second or third. It does still happen: nine times in one night, each time in a session that had loaded the Practice Range (while it loaded, on a restart, during play, once in the team lobby afterwards). Other modes have not frozen so far, which is not proof that they can't. The cause is not found yet.
-- One crash is unexplained. Three times in about fifteen sessions the game crashed in a tutorial level, failing to read one of its own variables (`c0000005 @ Evolve.exe+0x2eb700` or `+0x26d700`). I could not make it happen on purpose.
+- The freeze is not gone. In tutorials and solo modes it has not come back in more than a dozen sessions, where before it showed up in roughly every second or third. In sessions that load the Practice Range it still happens often: fifteen times in one night. Turning **MSync off** stopped one kind (two runs of 11 and 8 level restarts without it, against a freeze within 2 to 5 restarts in each of four runs with MSync on) and cost no frame rate. It can still freeze there on a restart, when switching apps during a load, or on Esc. D3DMetal was no better. The cause is not found yet.
+- One crash is unexplained. Four times in about thirty sessions the game crashed failing to read one of its own variables (`c0000005 @ Evolve.exe+0x2eb700`, `+0x26d700`, `+0xe07800`): three times in a tutorial level, once in the Practice Range. I could not make it happen on purpose.
 - Exclusive fullscreen with app switching is not retested; borderless window is what was used.
 - 2560x1440 on a base M4 is borderline.
 - This depends on Rosetta 2. Apple has said Rosetta will be cut back after macOS 27, so macOS 28 may change things. Untested.
