@@ -1,15 +1,24 @@
-// drshim v7: emulate x86 hardware execute-breakpoints under Wine/Rosetta. No code bytes are modified.
-// Pages holding an enabled breakpoint are kept PAGE_READONLY (readable, not executable):
-//   - data reads of those pages (e.g. the game's own code scans) cost nothing
-//   - executing on them faults into our pre-dispatch hook:
-//       owner exactly at DRn        -> delivered as EXCEPTION_SINGLE_STEP with Dr6 (a real DR hit)
-//       anything else               -> page opened, instruction(s) run under the trap flag, page closed again.
-//         A sole breakpoint owner keeps stepping (1 trap/instruction) until it leaves the breakpoint pages.
-// v6 used PAGE_NOACCESS and suspended the owner for every foreign read; a suspend signal landing while the
-// owner was itself mid single-step made Wine abort that thread ("nested exception on signal stack").
-// v7 never suspends a thread that is mid-step.
-// Build: x86_64-w64-mingw32-gcc -O2 -shared -o drshim.dll drshim.c   (add -DDIAG for the step histogram,
-// per-second main-thread stack samples and thread-exit logging; the plain build only logs 10 s statistics).
+// drshim v10: x86 hardware execute breakpoints for programs running under Wine on Rosetta 2 (CrossOver on
+// Apple Silicon), where debug registers do not exist. Loaded into the game process. No code bytes are modified.
+//
+// Debug registers: NtSetContextThread / NtGetContextThread / NtContinue are hooked and keep a per-thread shadow of
+// DR0-3, DR6 and DR7. Pages holding an enabled breakpoint are kept PAGE_READONLY (readable, not executable), so
+// data reads of them cost nothing and executing on them faults into a hook on KiUserExceptionDispatcher:
+//   - the owner exactly at DRn  -> delivered as EXCEPTION_SINGLE_STEP with Dr6, like a real breakpoint
+//   - anything else             -> the code is run a basic block at a time from a private copy ("block execution"
+//                                  below); copies are dropped when the program writes to or re-protects the page.
+//     Calls made from copied code return into the copy through landing pads, so a native callee coming back does
+//     not fault again. Exceptions and stack walks are mapped back to the original addresses.
+//
+// Gate: Wine suspends a thread, or reads its context, by sending it a signal. If the signal lands at the instant
+// the thread takes one of these execute faults, Wine aborts the thread ("nested exception on signal stack") and
+// the program is left running with a dead main thread. Before anything suspends a breakpoint owner it is asked to
+// park at a safe point first. The gate state is in a shared section so drgate.dll can do the same from another
+// process (the Modded Evolve client suspends the game's main thread to record stalls).
+//
+// Environment switches, for testing: DRSHIM_NOBLOCKS, DRSHIM_NOCACHERET, DRSHIM_FASTRET, DRSHIM_NOGATE,
+// DRSHIM_STRESS (suspend the owner ~150 times a second), DRSHIM_STRESS2 (FlushProcessWriteBuffers likewise).
+// Build: x86_64-w64-mingw32-gcc -O2 -shared -o drshim.dll drshim.c    Log: drshim.log next to the DLL.
 #include <windows.h>
 #include <stdio.h>
 #include <stdint.h>
@@ -64,9 +73,11 @@ static int owner(TS *s) { for (int n = 0; n < 4; n++) if (en(s, n) && ex(s, n) &
 static int page_wanted(ULONG_PTR pg) { for (int i = 0; i < MAXT; i++) { TS *s = &tab[i]; if (!s->tid) continue;
     for (int n = 0; n < 4; n++) if (en(s, n) && ex(s, n) && s->dr[n] && (s->dr[n] & ~(ULONG_PTR)0xFFF) == pg) return 1; } return 0; }
 static PG *pg_find(ULONG_PTR a) { a &= ~(ULONG_PTR)0xFFF; for (int i = 0; i < npg; i++) if (pgs[i].pg == a) return &pgs[i]; return NULL; }
-static void pg_close(PG *p) { DWORD o; if (!p->closed && p->open_cnt == 0 && VirtualProtect((void*)p->pg, 0x1000, PAGE_READONLY, &o)) { if (o != PAGE_READONLY) p->prot = o; p->closed = 1; } }
-static void pg_open(PG *p) { DWORD o; if (p->closed) { VirtualProtect((void*)p->pg, 0x1000, p->prot, &o); p->closed = 0; } }
-static void sync_pages(void) {
+static volatile DWORD vp_self; static volatile LONG nvp, nwr, pending_flush;
+static void pg_close(PG *p) { DWORD o; if (!p->closed && p->open_cnt == 0) { vp_self = GetCurrentThreadId(); if (VirtualProtect((void*)p->pg, 0x1000, PAGE_READONLY, &o)) { if (o != PAGE_READONLY) p->prot = o; p->closed = 1; } vp_self = 0; } }
+static void pg_open(PG *p) { DWORD o; if (p->closed) { vp_self = GetCurrentThreadId(); VirtualProtect((void*)p->pg, 0x1000, p->prot, &o); vp_self = 0; p->closed = 0; } }
+static void xl_flush(void); static volatile LONG dirty;
+static void sync_pages(void) { xl_flush();
     for (int i = 0; i < MAXT; i++) { TS *s = &tab[i]; if (!s->tid) continue;
         for (int n = 0; n < 4; n++) if (en(s, n) && ex(s, n) && s->dr[n] && !pg_find(s->dr[n]) && npg < MAXP) { pgs[npg].pg = s->dr[n] & ~(ULONG_PTR)0xFFF; pgs[npg].prot = PAGE_EXECUTE_READ; pgs[npg].closed = 0; pgs[npg].open_cnt = 0; npg++; } }
     for (int i = 0; i < npg; i++) { if (page_wanted(pgs[i].pg)) pg_close(&pgs[i]); else pg_open(&pgs[i]); }
@@ -74,20 +85,68 @@ static void sync_pages(void) {
 static DWORD tid_of(HANDLE h) { if (h == (HANDLE)-2) return GetCurrentThreadId(); return GetThreadId(h); }
 static void store(DWORD tid, const CONTEXT *c, const char *via) {
     if ((c->ContextFlags & CTX_DR) != CTX_DR) return;
-    AcquireSRWLockExclusive(&lk);
-    TS *s = get(tid, c->Dr7 != 0); int ch = 0;
+    int got = 0; for (int i = 0; i < 200 && !(got = TryAcquireSRWLockExclusive(&lk)); i++) Sleep(1);
+    TS *s = get(tid, got && c->Dr7 != 0); int ch = 0;
     if (s) { ch = s->dr[0] != c->Dr0 || s->dr[1] != c->Dr1 || s->dr[2] != c->Dr2 || s->dr[3] != c->Dr3 || s->dr7 != c->Dr7;
         s->dr[0] = c->Dr0; s->dr[1] = c->Dr1; s->dr[2] = c->Dr2; s->dr[3] = c->Dr3; s->dr6 = c->Dr6; s->dr7 = c->Dr7;
         if (!s->h) s->h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tid); }
-    if (ch) sync_pages();
-    ReleaseSRWLockExclusive(&lk);
-    if (ch && InterlockedIncrement(&nset) < 50) L("%s tid=%lu Dr0=%llx Dr1=%llx Dr2=%llx Dr3=%llx Dr7=%llx", via, tid, c->Dr0, c->Dr1, c->Dr2, c->Dr3, c->Dr7);
+    /* if the lock holder is suspended (someone froze it to edit its context) do not wait for it: apply the page change later */
+    if (got) { if (ch) sync_pages(); ReleaseSRWLockExclusive(&lk); } else if (ch) InterlockedExchange(&dirty, 1);
+    if (ch && InterlockedIncrement(&nset) < 50) L("%s tid=%lu Dr0=%llx Dr1=%llx Dr2=%llx Dr3=%llx Dr7=%llx%s", via, tid, c->Dr0, c->Dr1, c->Dr2, c->Dr3, c->Dr7, got ? "" : " (deferred)");
 }
-static NTSTATUS NTAPI hSet(HANDLE h, const CONTEXT *c) { store(tid_of(h), c, "SetContext"); return oSet(h, c); }
-static NTSTATUS NTAPI hGet(HANDLE h, CONTEXT *c) { NTSTATUS r = oGet(h, c);
-    if ((c->ContextFlags & CTX_DR) == CTX_DR) { AcquireSRWLockShared(&lk); TS *s = get(tid_of(h), 0);
-        if (s) { c->Dr0 = s->dr[0]; c->Dr1 = s->dr[1]; c->Dr2 = s->dr[2]; c->Dr3 = s->dr[3]; c->Dr6 = s->dr6; c->Dr7 = s->dr7; }
-        ReleaseSRWLockShared(&lk); } return r; }
+/* A thread that is inside copied code is reported at the original instruction it is executing, so nothing that samples
+ * another thread's context ever sees an address outside the program. If that context is then written back unchanged,
+ * the real position is restored. */
+static int xl_in(ULONG_PTR rip); static ULONG_PTR xl_orig(ULONG_PTR rip);
+static ULONG_PTR fk_true[MAXT], fk_fake[MAXT]; static volatile LONG nctx, nmask, nunmask;
+// "Gate": Wine suspends a thread, or reads/writes its context, by sending it a signal. If that signal arrives at the
+// instant the thread takes one of our execute faults, Wine sees a fault inside its own signal handling and aborts the
+// thread ("nested exception on signal stack"). So before any thread in this process does that to a breakpoint owner,
+// it asks the owner to park at a safe point (the top of our pre-dispatch hook, in ordinary code) and waits for it.
+// The gate state lives in a named shared section ("drshim_gate") so that another process which suspends the owner
+// (the Modded Evolve client's stall recorder does, through drgate.dll loaded into it) can use the same gate.
+typedef struct { volatile LONG lock, ack; volatile DWORD tid, owner_tid, pid; volatile LONG remote, remote_parked; } SG;
+static SG sg_local, *sg = &sg_local; static volatile LONG ngate, ngate_to, nsusp_owner, npark_to; static int gate_on = 1;
+static void sg_init(void) { HANDLE m = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, 4096, "drshim_gate"); SG *v = m ? (SG*)MapViewOfFile(m, FILE_MAP_ALL_ACCESS, 0, 0, 4096) : NULL;
+    if (v) { memset(v, 0, sizeof *v); v->pid = GetCurrentProcessId(); sg = v; } else L("shared gate section not created (error %lu): only this process is covered", GetLastError()); }
+static int is_owner_tid(DWORD t) { for (int i = 0; i < MAXT; i++) if (tab[i].tid == t) return owner(&tab[i]); return 0; }
+static void pub_owner(void) { DWORD o = 0; for (int i = 0; i < MAXT; i++) if (tab[i].tid && owner(&tab[i])) o = tab[i].tid; sg->owner_tid = o; }
+static DWORD owner_other(void);
+// The thread a handle refers to. A handle opened with only suspend/get-context rights cannot be asked for its id;
+// such a handle is taken to be the breakpoint owner, which costs at most a short wait when it is not.
+static volatile LONG nblind;
+static DWORD tid_res(HANDLE h) { if (h == (HANDLE)-2) return GetCurrentThreadId(); DWORD t = GetThreadId(h); if (t) return t; HANDLE d;
+    if (DuplicateHandle(GetCurrentProcess(), h, GetCurrentProcess(), &d, THREAD_QUERY_LIMITED_INFORMATION, FALSE, 0)) { t = GetThreadId(d); CloseHandle(d); if (t) return t; }
+    InterlockedIncrement(&nblind); return owner_other(); }
+static int gate_enter(DWORD t) { if (!gate_on || !t || t == GetCurrentThreadId() || !is_owner_tid(t)) return 0;
+    LARGE_INTEGER f, a, b; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a);
+    while (InterlockedCompareExchange(&sg->lock, 1, 0)) { SwitchToThread(); QueryPerformanceCounter(&b); if ((b.QuadPart - a.QuadPart) * 1000 > f.QuadPart * 50) break; }   /* a holder that died must not block us for ever */
+    QueryPerformanceCounter(&a); InterlockedExchange(&sg->ack, 0); sg->tid = t;
+    for (;;) { if (sg->ack) { InterlockedIncrement(&ngate); break; } QueryPerformanceCounter(&b);
+        if ((b.QuadPart - a.QuadPart) * 1000 > f.QuadPart * 4) { InterlockedIncrement(&ngate_to); break; }   /* 4 ms: the owner is not trapping right now (blocked or in native code) */
+        YieldProcessor(); }
+    return 1; }
+static void gate_leave(void) { LARGE_INTEGER f, a, b; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a);
+    do { YieldProcessor(); QueryPerformanceCounter(&b); } while ((b.QuadPart - a.QuadPart) * 1000000 < f.QuadPart * 400);   /* let the signal land while the owner is still parked */
+    sg->tid = 0; InterlockedExchange(&sg->lock, 0); }
+static void gate_park(DWORD tid) { if (sg->tid != tid) return; LARGE_INTEGER f, a, b; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a); InterlockedExchange(&sg->ack, 1);
+    while (sg->tid == tid) { YieldProcessor(); QueryPerformanceCounter(&b); if ((b.QuadPart - a.QuadPart) * 1000 > f.QuadPart * 30) { InterlockedIncrement(&npark_to); break; } } }   /* never wait more than 30 ms for a requester */
+static NTSTATUS gSet(HANDLE h, const CONTEXT *c) { int g = gate_enter(tid_res(h)); NTSTATUS r = oSet(h, c); if (g) gate_leave(); return r; }
+static NTSTATUS gGet(HANDLE h, CONTEXT *c) { int g = gate_enter(tid_res(h)); NTSTATUS r = oGet(h, c); if (g) gate_leave(); return r; }
+static NTSTATUS NTAPI hSet(HANDLE h, const CONTEXT *c) { DWORD tid = tid_of(h); store(tid, c, "SetContext");
+    TS *s = get(tid, 0);
+    if (s && (c->ContextFlags & CONTEXT_CONTROL) == CONTEXT_CONTROL && !(c->ContextFlags & 0x40) && fk_fake[s - tab] && c->Rip == fk_fake[s - tab]) {
+        CONTEXT k; k.ContextFlags = CONTEXT_CONTROL;
+        if (gGet(h, &k) >= 0 && k.Rip == fk_true[s - tab]) { CONTEXT m = *c; m.Rip = fk_true[s - tab]; InterlockedIncrement(&nunmask); return gSet(h, &m); } }
+    NTSTATUS rr = gSet(h, c); pub_owner(); return rr; }
+static NTSTATUS NTAPI hGet(HANDLE h, CONTEXT *c) { NTSTATUS r = gGet(h, c); if (r < 0) return r;
+    int dr = (c->ContextFlags & CTX_DR) == CTX_DR, ctl = (c->ContextFlags & CONTEXT_CONTROL) == CONTEXT_CONTROL && xl_in(c->Rip);
+    if (dr || ctl) { TS *s = get(tid_res(h), 0);   /* no lock: the target may be suspended while holding it */
+        if (s && dr) { c->Dr0 = s->dr[0]; c->Dr1 = s->dr[1]; c->Dr2 = s->dr[2]; c->Dr3 = s->dr[3]; c->Dr6 = s->dr6; c->Dr7 = s->dr7; }
+        if (ctl) { ULONG_PTR o = xl_orig(c->Rip); if (!o && s) o = s->last_rip;
+            if (o) { if (s) { fk_true[s - tab] = c->Rip; fk_fake[s - tab] = o; } c->Rip = o; InterlockedIncrement(&nmask); } } }
+    if ((c->ContextFlags & CONTEXT_CONTROL) == CONTEXT_CONTROL) InterlockedIncrement(&nctx);
+    return r; }
 static NTSTATUS NTAPI hCont(CONTEXT *c, BOOLEAN alert) {
     DWORD tid = GetCurrentThreadId();
     AcquireSRWLockExclusive(&lk);
@@ -98,9 +157,247 @@ static NTSTATUS NTAPI hCont(CONTEXT *c, BOOLEAN alert) {
     store(tid, c, "Continue");
     return oCont(c, alert);
 }
-int pre_dispatch(CONTEXT *c, EXCEPTION_RECORD *r) {
+/* ---- block execution -------------------------------------------------------------------------------------
+ * Code on a breakpoint page is not executable in place. Instead of trapping on every instruction, the shim
+ * copies the code a basic block at a time into its own buffer and runs it there:
+ *   - ordinary instructions are copied byte for byte (rip-relative operands are re-based)
+ *   - direct jmp/jcc/call leave through an 8-byte "slot" that holds either the original target (which faults
+ *     back into the shim if it is on a breakpoint page) or, once known, the copied block for that target
+ *   - call pushes the ORIGINAL return address; ret and indirect jumps run unchanged, so every address the
+ *     program can observe (stack, exception records) is an original one
+ *   - a block never runs through a breakpoint address: it ends there and the slot stays unchained, so the
+ *     arrival faults and is delivered as a debug-register hit
+ * The original code bytes are only ever read. Anything the decoder is not sure about is left to the
+ * trap-flag path. */
+enum { K_PLAIN, K_JMP, K_JCC, K_CALL, K_RET, K_JMPI, K_CALLI };
+typedef struct { int len, kind, cc, ripoff, modrm_off, rsp_base, reg; ULONG_PTR target; } INS;
+static int xl_dec(const uint8_t *p, ULONG_PTR addr, INS *o) {
+    int i = 0, p66 = 0, rexw = 0, rex = 0, map = 0, vex = 0, modrm = 0, imm = 0; memset(o, 0, sizeof *o);
+    for (;; i++) { uint8_t b = p[i]; if (b == 0x66) p66 = 1; else if (b == 0x67) return 0;
+        else if (!(b == 0xF2 || b == 0xF3 || b == 0x2E || b == 0x36 || b == 0x3E || b == 0x26 || b == 0x64 || b == 0x65 || b == 0xF0)) break; if (i > 6) return 0; }
+    if ((p[i] & 0xF0) == 0x40) { rex = p[i]; rexw = (rex >> 3) & 1; i++; }
+    uint8_t op = p[i++];
+    if (op == 0xC5) { if (rex) return 0; vex = 1; i++; map = 1; op = p[i++]; }
+    else if (op == 0xC4) { if (rex) return 0; vex = 1; map = p[i] & 0x1F; if (map < 1 || map > 3) return 0; rexw = (p[i + 1] >> 7) & 1; i += 2; op = p[i++]; }
+    else if (op == 0x0F) { op = p[i++]; map = 1; if (op == 0x38) { map = 2; op = p[i++]; } else if (op == 0x3A) { map = 3; op = p[i++]; } }
+    int iz = p66 ? 2 : 4;
+    if (map == 0) {
+        if (op < 0x40) { int lo = op & 7; if (lo < 4) modrm = 1; else if (lo == 4) imm = 1; else if (lo == 5) imm = iz; else return 0; }
+        else if (op < 0x50) return 0;
+        else if (op < 0x60) ;
+        else if (op == 0x63) modrm = 1; else if (op == 0x68) imm = iz; else if (op == 0x69) { modrm = 1; imm = iz; } else if (op == 0x6A) imm = 1; else if (op == 0x6B) { modrm = 1; imm = 1; }
+        else if (op < 0x70) return 0;
+        else if (op < 0x80) { o->kind = K_JCC; o->cc = op & 15; imm = 1; }
+        else if (op == 0x80 || op == 0x83) { modrm = 1; imm = 1; } else if (op == 0x81) { modrm = 1; imm = iz; } else if (op == 0x82) return 0;
+        else if (op < 0x90) modrm = 1;
+        else if (op < 0xA0) { if (op == 0x9A) return 0; }
+        else if (op < 0xA4) imm = 8;
+        else if (op == 0xA8) imm = 1; else if (op == 0xA9) imm = iz; else if (op < 0xB0) ;
+        else if (op < 0xB8) imm = 1; else if (op < 0xC0) imm = rexw ? 8 : iz;
+        else if (op == 0xC0 || op == 0xC1) { modrm = 1; imm = 1; } else if (op == 0xC2) { o->kind = K_RET; imm = 2; } else if (op == 0xC3) o->kind = K_RET;
+        else if (op == 0xC6) { modrm = 1; imm = 1; } else if (op == 0xC7) { modrm = 1; imm = iz; } else if (op == 0xC8) imm = 3; else if (op == 0xC9) ;
+        else if (op < 0xD0) return 0;
+        else if (op < 0xD4) modrm = 1; else if (op == 0xD7) ; else if (op < 0xD8) return 0; else if (op < 0xE0) modrm = 1;
+        else if (op == 0xE8) { o->kind = K_CALL; imm = 4; } else if (op == 0xE9) { o->kind = K_JMP; imm = 4; } else if (op == 0xEB) { o->kind = K_JMP; imm = 1; }
+        else if (op < 0xF0) return 0;
+        else if (op == 0xF5 || (op >= 0xF8 && op <= 0xFD)) ; else if (op == 0xF6) { modrm = 1; imm = -1; } else if (op == 0xF7) { modrm = 1; imm = -2; }
+        else if (op == 0xFE || op == 0xFF) modrm = 1; else return 0;
+    } else if (map == 1) {
+        if (vex) { if (op != 0x77) { modrm = 1; if (op == 0x70 || op == 0x71 || op == 0x72 || op == 0x73 || op == 0xC2 || op == 0xC4 || op == 0xC5 || op == 0xC6) imm = 1; } }
+        else if (op == 0x0D || (op >= 0x10 && op <= 0x1F) || (op >= 0x28 && op <= 0x2F) || (op >= 0x40 && op <= 0x6F) || (op >= 0x74 && op <= 0x76) || (op >= 0x7C && op <= 0x7F) ||
+                 (op >= 0x90 && op <= 0x9F) || op == 0xA3 || op == 0xA5 || op == 0xAB || op == 0xAD || op == 0xAE || op == 0xAF || op == 0xB0 || op == 0xB1 || op == 0xB3 || op == 0xB6 ||
+                 op == 0xB7 || op == 0xB8 || (op >= 0xBB && op <= 0xBF) || op == 0xC0 || op == 0xC1 || op == 0xC3 || op == 0xC7 || (op >= 0xD0 && op <= 0xFE)) modrm = 1;
+        else if ((op >= 0x70 && op <= 0x73) || op == 0xA4 || op == 0xAC || op == 0xBA || op == 0xC2 || op == 0xC4 || op == 0xC5 || op == 0xC6) { modrm = 1; imm = 1; }
+        else if (op >= 0x80 && op <= 0x8F) { o->kind = K_JCC; o->cc = op & 15; imm = 4; }
+        else if (op == 0x31 || op == 0x77 || op == 0xA2 || (op >= 0xC8 && op <= 0xCF) || op == 0xA0 || op == 0xA1 || op == 0xA8 || op == 0xA9) ;
+        else return 0;
+    } else if (map == 2) modrm = 1; else { modrm = 1; imm = 1; }
+    int mod = 3;
+    if (modrm) { uint8_t m = p[i]; o->modrm_off = i; i++; mod = m >> 6; int rm = m & 7; o->reg = (m >> 3) & 7;
+        if (mod != 3) { if (rm == 4) { uint8_t sib = p[i++]; if ((sib & 7) == 4) o->rsp_base = 1; if (mod == 0 && (sib & 7) == 5) i += 4; }
+            if (mod == 1) i += 1; else if (mod == 2) i += 4; else if (mod == 0 && rm == 5) { o->ripoff = i; i += 4; } } }
+    if (map == 0) {
+        if (op == 0xF6) imm = o->reg < 2 ? 1 : 0; else if (op == 0xF7) imm = o->reg < 2 ? iz : 0;
+        else if (op == 0xFE) { if (o->reg > 1) return 0; }
+        else if (op == 0xFF) { if (o->reg == 2) o->kind = K_CALLI; else if (o->reg == 4) o->kind = K_JMPI; else if (o->reg == 3 || o->reg == 5 || o->reg == 7) return 0; }
+        else if (op == 0x8F || op == 0xC6 || op == 0xC7) { if (o->reg != 0) return 0; }
+    }
+    i += imm; if (i > 15) return 0; o->len = i;
+    if (o->kind == K_JCC || o->kind == K_JMP || o->kind == K_CALL) { if (p66) return 0;
+        int64_t rel = imm == 1 ? (int8_t)p[i - 1] : *(int32_t*)(p + i - 4); o->target = addr + i + rel; }
+    if (o->kind == K_CALLI && (o->rsp_base || p66)) return 0;
+    if (o->kind == K_JMPI && p66) return 0;
+    return 1;
+}
+#define XL_CODE (48u << 20)
+#define XL_NSLOT 262144
+#define XL_NBLK 65536
+#define XL_HASH 131072
+#define XL_NMAP 3000000
+typedef struct { ULONG_PTR orig; uint8_t *code; uint32_t clen; uint32_t m0, n; } BLK;
+typedef struct { uint32_t coff; ULONG_PTR orig; } IMAP;
+static int xr_on; static volatile LONG ncret;
+static PRUNTIME_FUNCTION CALLBACK xl_fn_cb(DWORD64 pc, PVOID ctx);
+static int xl_on = 1; static uint8_t *xl_code, *xl_w; static ULONG_PTR *xl_slot, *xl_starget; static int xl_nslot;
+static BLK *xl_blk; static int xl_nblk; static int *xl_hash; static IMAP *xl_map_; static uint32_t xl_nmap;
+static volatile LONG nblk_enter, nblk_made, nblk_fail, nchain, nflush, nmapped;
+/* ---- returns and indirect jumps without a trap ---------------------------------------------------------
+ * A copied "ret" / "jmp r/m" / "call r/m" leaves through one shared stub that looks the destination up in a
+ * three-level table (address bits 32-47, 16-31, 0-15). The table holds the copied block for addresses on
+ * breakpoint pages that have one, and a "miss" stub for everything else, which simply jumps to the real
+ * destination. The stub changes no flags, keeps the stack as the original instruction would leave it, and
+ * parks rax/rcx in the slots just under the stack pointer. Breakpoint addresses never get a table entry, so reaching one
+ * still faults and is delivered as a hit. */
+#define XT 65536
+static ULONG_PTR *xt_l0, *xt_missl1, *xt_missl2; static uint8_t *xt_stub, *xt_miss; static int xt_on;
+typedef struct { unsigned i0, i1; ULONG_PTR *t; } XT2; static XT2 xt_l2[16]; static int xt_nl2; static ULONG_PTR *xt_l1[4]; static unsigned xt_l1i[4]; static int xt_nl1;
+static ULONG_PTR *xt_table(void) { ULONG_PTR *t = VirtualAlloc(NULL, XT * 8, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE); return t; }
+static void xt_set(ULONG_PTR a, ULONG_PTR code, int create) { if (!xt_on) return; unsigned i0 = (a >> 32) & 0xFFFF, i1 = (a >> 16) & 0xFFFF, i2 = a & 0xFFFF; if (a >> 48) return;
+    XT2 *e = NULL; for (int i = 0; i < xt_nl2; i++) if (xt_l2[i].i0 == i0 && xt_l2[i].i1 == i1) e = &xt_l2[i];
+    if (!e) { if (!create || xt_nl2 >= 16) return; ULONG_PTR *l1 = NULL; for (int i = 0; i < xt_nl1; i++) if (xt_l1i[i] == i0) l1 = xt_l1[i];
+        if (!l1) { if (xt_nl1 >= 4) return; l1 = xt_table(); if (!l1) return; for (int k = 0; k < XT; k++) l1[k] = (ULONG_PTR)xt_missl2; xt_l1[xt_nl1] = l1; xt_l1i[xt_nl1++] = i0; }
+        ULONG_PTR *t = xt_table(); if (!t) return; for (int k = 0; k < XT; k++) t[k] = (ULONG_PTR)xt_miss;
+        e = &xt_l2[xt_nl2]; e->i0 = i0; e->i1 = i1; e->t = t; xt_nl2++; l1[i1] = (ULONG_PTR)t; xt_l0[i0] = (ULONG_PTR)l1; }
+    e->t[i2] = code; }
+static void xt_clear(void) { for (int i = 0; i < xt_nl2; i++) for (int k = 0; k < XT; k++) xt_l2[i].t[k] = (ULONG_PTR)xt_miss; }
+static void *xl_near(void *p, SIZE_T size, DWORD prot) { uintptr_t b = (uintptr_t)p & ~(uintptr_t)0xFFFF;
+    for (uintptr_t d = 0x1000000; d < 0x60000000; d += 0x100000) { void *m = VirtualAlloc((void*)(b - d), size, MEM_COMMIT | MEM_RESERVE, prot); if (m) return m;
+        m = VirtualAlloc((void*)(b + 0x8000000 + d), size, MEM_COMMIT | MEM_RESERVE, prot); if (m) return m; } return NULL; }
+static void xl_init(void) { void *img = GetModuleHandleA(NULL);
+    for (uintptr_t d = 0x9000000; d < 0x60000000 && !xl_code; d += 0x1000000) xl_code = VirtualAlloc((void*)(((uintptr_t)img & ~(uintptr_t)0xFFFF) + d), XL_CODE, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!xl_code) xl_code = xl_near(img, XL_CODE, PAGE_EXECUTE_READWRITE); xl_slot = xl_near(img, XL_NSLOT * 8, PAGE_READWRITE);
+    xl_starget = VirtualAlloc(NULL, XL_NSLOT * 8, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE); xl_blk = VirtualAlloc(NULL, XL_NBLK * sizeof(BLK), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    xl_hash = VirtualAlloc(NULL, XL_HASH * sizeof(int), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE); xl_map_ = VirtualAlloc(NULL, XL_NMAP * sizeof(IMAP), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!xl_code || !xl_slot || !xl_starget || !xl_blk || !xl_hash || !xl_map_) { xl_on = 0; L("block execution disabled: allocation failed"); return; }
+    xl_w = xl_code + 256;   /* the first bytes hold the shared stubs */
+    for (uintptr_t a = 0x20000000; a < 0x70000000 && !xt_l0; a += 0x1000000) xt_l0 = VirtualAlloc((void*)a, XT * 8, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    xt_missl1 = xt_table(); xt_missl2 = xt_table();
+    if (xt_l0 && xt_missl1 && xt_missl2 && GetEnvironmentVariableA("DRSHIM_FASTRET", NULL, 0)) {
+        uint8_t *w = xl_code; xt_stub = w;
+#define B(...) do { static const uint8_t b_[] = { __VA_ARGS__ }; memcpy(w, b_, sizeof b_); w += sizeof b_; } while (0)
+#define D(v) do { *(uint32_t*)w = (uint32_t)(v); w += 4; } while (0)
+        /* scratch is the three slots under the stack pointer, which every trap taken on this thread already overwrites */
+        B(0x48,0x89,0x44,0x24,0xF8);                   /* mov [rsp-8], rax */
+        B(0x48,0x89,0x4C,0x24,0xF0);                   /* mov [rsp-16], rcx */
+        B(0x0F,0xB7,0x44,0x24,0x04);                   /* movzx eax, word [rsp+4] */
+        B(0x48,0x8B,0x04,0xC5); D((ULONG_PTR)xt_l0);   /* mov rax, [rax*8 + L0] */
+        B(0x0F,0xB7,0x4C,0x24,0x02);                   /* movzx ecx, word [rsp+2] */
+        B(0x48,0x8B,0x04,0xC8);                        /* mov rax, [rax + rcx*8] */
+        B(0x0F,0xB7,0x0C,0x24);                        /* movzx ecx, word [rsp] */
+        B(0x48,0x8B,0x04,0xC8);                        /* mov rax, [rax + rcx*8] */
+        B(0x48,0x89,0x44,0x24,0xE8);                   /* mov [rsp-24], rax */
+        B(0x48,0x8B,0x44,0x24,0xF8);                   /* mov rax, [rsp-8] */
+        B(0x48,0x8B,0x4C,0x24,0xF0);                   /* mov rcx, [rsp-16] */
+        B(0x48,0x8D,0x64,0x24,0x08);                   /* lea rsp, [rsp+8] */
+        B(0xFF,0x64,0x24,0xE0);                        /* jmp [rsp-32] */
+        xt_miss = w; B(0xFF,0x64,0x24,0xF8);           /* miss: jmp [rsp-8] */
+        for (int k = 0; k < XT; k++) { xt_l0[k] = (ULONG_PTR)xt_missl1; xt_missl1[k] = (ULONG_PTR)xt_missl2; xt_missl2[k] = (ULONG_PTR)xt_miss; }
+        FlushInstructionCache(GetCurrentProcess(), xl_code, 256); xt_on = 1; }
+    if ((ULONG_PTR)xl_code > (ULONG_PTR)img && (ULONG_PTR)xl_code + XL_CODE - (ULONG_PTR)img < 0xF0000000ull && !GetEnvironmentVariableA("DRSHIM_NOCACHERET", NULL, 0)) {
+        xr_on = RtlInstallFunctionTableCallback((DWORD64)(ULONG_PTR)img | 3, (DWORD64)(ULONG_PTR)img, (DWORD)((ULONG_PTR)xl_code + XL_CODE - (ULONG_PTR)img), xl_fn_cb, NULL, NULL) != 0; }
+    L("block execution on: code=%p slots=%p returns into copied code=%s", xl_code, xl_slot, xr_on ? "on" : "off"); }
+static int xl_is_dr(ULONG_PTR a) { for (int i = 0; i < MAXT; i++) { TS *s = &tab[i]; if (!s->tid) continue; for (int n = 0; n < 4; n++) if (en(s, n) && ex(s, n) && s->dr[n] == a) return 1; } return 0; }
+static int xl_on_bp_page(ULONG_PTR a) { PG *p = pg_find(a); return p && p->closed; }
+static BLK *xl_find(ULONG_PTR a) { unsigned h = (unsigned)((a * 0x9E3779B97F4A7C15ull) >> 40) % XL_HASH;
+    for (int k = 0; k < XL_HASH; k++, h = (h + 1) % XL_HASH) { int v = xl_hash[h]; if (!v) return NULL; if (xl_blk[v - 1].orig == a) return &xl_blk[v - 1]; } return NULL; }
+static void xl_hput(int idx) { ULONG_PTR a = xl_blk[idx].orig; unsigned h = (unsigned)((a * 0x9E3779B97F4A7C15ull) >> 40) % XL_HASH; while (xl_hash[h]) h = (h + 1) % XL_HASH; xl_hash[h] = idx + 1; }
+static int xl_slot0, xl_live;
+static void xl_flush(void) { if (!xl_code) return; if (!xl_live && xl_slot0 == xl_nslot) return; for (int k = xl_slot0; k < xl_nslot; k++) xl_slot[k] = xl_starget[k]; xl_slot0 = xl_nslot; xl_live = 0; xt_clear(); memset(xl_hash, 0, XL_HASH * sizeof(int)); InterlockedIncrement(&nflush); }
+static int xl_newslot(ULONG_PTR target) { if (xl_nslot >= XL_NSLOT) return -1; int k = xl_nslot++; xl_starget[k] = target; xl_slot[k] = target;
+    if (xl_on_bp_page(target) && !xl_is_dr(target)) { BLK *b = xl_find(target); if (b) { xl_slot[k] = (ULONG_PTR)b->code; InterlockedIncrement(&nchain); } } return k; }
+static uint8_t *xl_jslot(uint8_t *w, int k) { *w++ = 0xFF; *w++ = 0x25; *(int32_t*)w = (int32_t)((int64_t)(ULONG_PTR)&xl_slot[k] - (int64_t)(ULONG_PTR)(w + 4)); return w + 4; }
+static uint8_t *xl_pushret(uint8_t *w, ULONG_PTR ret) { static const uint8_t a[] = {0x48,0x8D,0x64,0x24,0xF8, 0xC7,0x04,0x24}; memcpy(w, a, 8); w += 8; *(uint32_t*)w = (uint32_t)ret; w += 4;
+    *w++ = 0xC7; *w++ = 0x44; *w++ = 0x24; *w++ = 0x04; *(uint32_t*)w = (uint32_t)(ret >> 32); return w + 4; }
+static uint8_t *xl_copy(uint8_t *w, const uint8_t *src, const INS *in, ULONG_PTR iaddr, int *ok) { memcpy(w, src, in->len);
+    if (in->ripoff) { int64_t d = (int64_t)*(int32_t*)(src + in->ripoff) + (int64_t)iaddr - (int64_t)(ULONG_PTR)w; if (d != (int32_t)d) { *ok = 0; return w; } *(int32_t*)(w + in->ripoff) = (int32_t)d; }
+    return w + in->len; }
+/* returns the copied block for address a (building it if needed), or NULL if the first instruction must be single-stepped */
+static uint8_t *xl_get(ULONG_PTR a) {
+    BLK *b = xl_find(a); if (b) return b->code;
+    if (xl_live >= XL_HASH / 2 || xl_nblk >= XL_NBLK || xl_w + 1024 > xl_code + XL_CODE || xl_nmap + 64 > XL_NMAP || xl_nslot + 4 > XL_NSLOT) { static int said; if (!said++) L("block buffers full: falling back to stepping"); return NULL; }
+    uint8_t *start = xl_w, *w = start; ULONG_PTR cur = a; uint32_t m0 = xl_nmap; int n = 0, done = 0;
+    while (!done) {
+        if (n > 0 && (xl_is_dr(cur) || !xl_on_bp_page(cur) || n >= 40)) { int k = xl_newslot(cur); xl_map_[xl_nmap].coff = (uint32_t)(w - start); xl_map_[xl_nmap++].orig = cur; w = xl_jslot(w, k); break; }
+        INS in; int ok = xl_dec((const uint8_t*)cur, cur, &in);
+        if (ok && ((cur + in.len - 1) & ~(ULONG_PTR)0xFFF) != (cur & ~(ULONG_PTR)0xFFF) && !xl_on_bp_page(cur + in.len - 1)) ok = 1; /* straddles into a normal page: still readable */
+        xl_map_[xl_nmap].coff = (uint32_t)(w - start); xl_map_[xl_nmap].orig = cur;
+        int extra = 0;
+        if (ok) { uint8_t *w0 = w;
+            switch (in.kind) {
+            case K_PLAIN: w = xl_copy(w, (const uint8_t*)cur, &in, cur, &ok); break;
+            case K_RET: if (xt_on && in.len == 1) { *w++ = 0xE9; *(int32_t*)w = (int32_t)(xt_stub - (w + 4)); w += 4; } else w = xl_copy(w, (const uint8_t*)cur, &in, cur, &ok); done = 1; break;
+            case K_JMPI: { uint8_t *q = w; w = xl_copy(w, (const uint8_t*)cur, &in, cur, &ok);
+                if (ok && xt_on) { q[in.modrm_off] = (q[in.modrm_off] & ~0x38) | (6 << 3); /* push the destination instead */ *w++ = 0xE9; *(int32_t*)w = (int32_t)(xt_stub - (w + 4)); w += 4; } done = 1; break; }
+            case K_JMP: { int k = xl_newslot(in.target); w = xl_jslot(w, k); done = 1; break; }
+            case K_JCC: { int kf = xl_newslot(cur + in.len), kt = xl_newslot(in.target); *w++ = 0x0F; *w++ = 0x80 | in.cc; *(int32_t*)w = 6; w += 4; w = xl_jslot(w, kf); w = xl_jslot(w, kt); done = 1; break; }
+            case K_CALL: { int k = xl_newslot(in.target);
+                if (xr_on && !xl_on_bp_page(in.target)) {   /* an ordinary function elsewhere: let it return straight into copied code */
+                    int kr = xl_newslot(cur + in.len); uint8_t *pr = w; w = xl_pushret(w, 0); w = xl_jslot(w, k);
+                    *(uint32_t*)(pr + 8) = (uint32_t)(ULONG_PTR)w; *(uint32_t*)(pr + 16) = (uint32_t)((ULONG_PTR)w >> 32);
+                    xl_map_[xl_nmap + 1].coff = (uint32_t)(w - start) | 0x80000000u; xl_map_[xl_nmap + 1].orig = cur + in.len; extra = 1;
+                    *w++ = 0x90; w = xl_jslot(w, kr); InterlockedIncrement(&ncret); }
+                else { w = xl_pushret(w, cur + in.len); w = xl_jslot(w, k); }
+                done = 1; break; }
+            case K_CALLI: { uint8_t *pr = w; w = xl_pushret(w, cur + in.len); uint8_t *q = w; w = xl_copy(w, (const uint8_t*)cur, &in, cur, &ok);
+                if (ok) { q[in.modrm_off] = (q[in.modrm_off] & ~0x38) | (4 << 3);
+                    if (xr_on) { int kr = xl_newslot(cur + in.len); *(uint32_t*)(pr + 8) = (uint32_t)(ULONG_PTR)w; *(uint32_t*)(pr + 16) = (uint32_t)((ULONG_PTR)w >> 32);
+                        xl_map_[xl_nmap + 1].coff = (uint32_t)(w - start) | 0x80000000u; xl_map_[xl_nmap + 1].orig = cur + in.len; extra = 1;
+                        *w++ = 0x90; w = xl_jslot(w, kr); InterlockedIncrement(&ncret); } }
+                done = 1; break; }
+            }
+            if (!ok) { w = w0; extra = 0; } }
+        if (!ok) { if (n == 0) { xl_nmap = m0; InterlockedIncrement(&nblk_fail); return NULL; }
+            int k = xl_newslot(cur); xl_nmap++; w = xl_jslot(w, k); break; }   /* leave the odd instruction to the trap-flag path */
+        xl_nmap += 1 + extra; n++; cur += in.len;
+    }
+    int idx = xl_nblk++; b = &xl_blk[idx]; b->orig = a; b->code = start; b->clen = (uint32_t)(w - start); b->m0 = m0; b->n = xl_nmap - m0; xl_w = (uint8_t*)(((ULONG_PTR)w + 15) & ~(ULONG_PTR)15); xl_hput(idx);
+    FlushInstructionCache(GetCurrentProcess(), start, w - start);
+    xl_live++;
+    if (!xl_is_dr(a)) xt_set(a, (ULONG_PTR)start, 1);
+    if (!xl_is_dr(a)) for (int k = xl_slot0; k < xl_nslot; k++) if (xl_starget[k] == a && xl_slot[k] == a) { xl_slot[k] = (ULONG_PTR)start; InterlockedIncrement(&nchain); }
+    InterlockedIncrement(&nblk_made); return start;
+}
+static int xl_in(ULONG_PTR rip) { return xl_code && rip >= (ULONG_PTR)xl_code && rip < (ULONG_PTR)xl_w; }
+/* copied-code address -> address of the original instruction (0 if unknown) */
+static ULONG_PTR xl_orig(ULONG_PTR rip) { int lo = 0, hi = xl_nblk - 1; while (lo < hi) { int mid = (lo + hi + 1) / 2; if ((ULONG_PTR)xl_blk[mid].code <= rip) lo = mid; else hi = mid - 1; }
+    if (xl_nblk == 0) return 0; BLK *b = &xl_blk[lo]; if (rip < (ULONG_PTR)b->code || rip >= (ULONG_PTR)b->code + b->clen) return 0; uint32_t off = (uint32_t)(rip - (ULONG_PTR)b->code); ULONG_PTR r = 0;
+    for (uint32_t i = 0; i < b->n; i++) { if ((xl_map_[b->m0 + i].coff & 0x7FFFFFFF) <= off) r = xl_map_[b->m0 + i].orig; else break; } return r; }
+/* if v is exactly a return landing pad inside copied code: the original return address it stands for, else 0 */
+static ULONG_PTR xl_landing(ULONG_PTR rip) { int lo = 0, hi = xl_nblk - 1; if (xl_nblk == 0) return 0; while (lo < hi) { int mid = (lo + hi + 1) / 2; if ((ULONG_PTR)xl_blk[mid].code <= rip) lo = mid; else hi = mid - 1; }
+    BLK *b = &xl_blk[lo]; if (rip < (ULONG_PTR)b->code || rip >= (ULONG_PTR)b->code + b->clen) return 0; uint32_t off = (uint32_t)(rip - (ULONG_PTR)b->code) | 0x80000000u;
+    for (uint32_t i = 0; i < b->n; i++) if (xl_map_[b->m0 + i].coff == off) return xl_map_[b->m0 + i].orig; return 0; }
+/* Before an exception is handed to the program, every return address on this thread's stack that points at a landing pad
+ * is put back to the original one, so handlers, unwinding and stack walks only ever see the program's own addresses. */
+static volatile LONG nunstack;
+static void xl_unstack(CONTEXT *c) { if (!xr_on) return; ULONG_PTR top = (ULONG_PTR)((NT_TIB*)NtCurrentTeb())->StackBase, lo = (ULONG_PTR)xl_code, hi = (ULONG_PTR)xl_w;
+    for (ULONG_PTR *q = (ULONG_PTR*)(c->Rsp & ~(ULONG_PTR)7); (ULONG_PTR)(q + 1) <= top; q++) { ULONG_PTR v = *q; if (v >= lo && v < hi) { ULONG_PTR o = xl_landing(v); if (o) { *q = o; InterlockedIncrement(&nunstack); } } } }
+/* stack walks that do not involve an exception (RtlVirtualUnwind, RtlCaptureStackBackTrace) ask this for the function a
+ * copied-code address belongs to */
+static PRUNTIME_FUNCTION CALLBACK xl_fn_cb(DWORD64 pc, PVOID ctx) { ULONG_PTR o = xl_orig((ULONG_PTR)pc); DWORD64 base; return o ? RtlLookupFunctionEntry(o, &base, NULL) : NULL; }
+/* where block entries (one trap each) come from: reported every 30 s so the expensive ones can be found */
+#define EN 4096
+typedef struct { ULONG_PTR a, ret; LONG n; } ENT; static ENT etab[EN];
+static void eadd(ULONG_PTR a, ULONG_PTR ret) { unsigned i = (unsigned)((a * 0x9E3779B97F4A7C15ull) >> 44) % EN;
+    for (int k = 0; k < 64; k++, i = (i + 1) % EN) { if (etab[i].a == a) { etab[i].n++; etab[i].ret = ret; return; } if (!etab[i].a) { etab[i].a = a; etab[i].n = 1; etab[i].ret = ret; return; } } }
+static void ereport(void) { ULONG_PTR base = (ULONG_PTR)GetModuleHandleA(NULL); long tot = 0, nret = 0, nfn = 0, nhitv = 0; int used = 0; char line[1800]; int p = 0;
+    for (int i = 0; i < EN; i++) if (etab[i].a) { const uint8_t *q = (const uint8_t*)etab[i].a; used++; tot += etab[i].n;
+        int isret = q[-5] == 0xE8 || (q[-2] == 0xFF && (q[-1] & 0x38) == 0x10) || (q[-3] == 0xFF && (q[-2] & 0x38) == 0x10) || (q[-6] == 0xFF && (q[-5] & 0x38) == 0x10) || (q[-7] == 0xFF && (q[-6] & 0x38) == 0x10);
+        if (xl_is_dr(etab[i].a)) nhitv += etab[i].n; else if (isret) nret += etab[i].n; else nfn += etab[i].n; }
+    L("  entries/30s: total=%ld after-call(return sites)=%ld breakpoint-addresses=%ld other(function entries, jumps)=%ld distinct=%d", tot, nret, nhitv, nfn, used);
+    for (int t = 0; t < 28; t++) { int b = -1; for (int i = 0; i < EN; i++) if (etab[i].a && (b < 0 || etab[i].n > etab[b].n)) b = i; if (b < 0 || etab[b].n == 0) break; const uint8_t *q = (const uint8_t*)etab[b].a;
+        int isret = q[-5] == 0xE8 || (q[-2] == 0xFF && (q[-1] & 0x38) == 0x10) || (q[-3] == 0xFF && (q[-2] & 0x38) == 0x10) || (q[-6] == 0xFF && (q[-5] & 0x38) == 0x10) || (q[-7] == 0xFF && (q[-6] & 0x38) == 0x10);
+        p += snprintf(line + p, sizeof line - p, " +%llx%s x%ld [%llx]", (unsigned long long)(etab[b].a - base), xl_is_dr(etab[b].a) ? "(bp)" : isret ? "(r)" : "", etab[b].n, (unsigned long long)(etab[b].ret - base)); etab[b].n = -etab[b].n; if (p > 1700) break; }
+    L("  top:%s", line);
+    if (GetEnvironmentVariableA("DRSHIM_BYTES", NULL, 0)) { static int done; if (done++ < 2) { int shown = 0; for (int i = 0; i < EN && shown < 70; i++) if (etab[i].a && !xl_is_dr(etab[i].a)) { const uint8_t *q = (const uint8_t*)etab[i].a; char hx[200]; int n = 0;
+        for (int k = -16; k < 12; k++) n += snprintf(hx + n, sizeof hx - n, k == 0 ? "| %02x " : "%02x ", q[k]); L("   bytes +%llx: %s", (unsigned long long)(etab[i].a - base), hx); shown++; } } }
+    memset(etab, 0, sizeof etab); }
+static int pre_dispatch0(CONTEXT *c, EXCEPTION_RECORD *r) {
     DWORD tid = GetCurrentThreadId();
+    gate_park(tid);
     AcquireSRWLockExclusive(&lk);
+    if (dirty) { InterlockedExchange(&dirty, 0); sync_pages(); }
+    if (xl_in(c->Rip)) { ULONG_PTR o = xl_orig(c->Rip);   /* an exception raised inside copied code is reported at the original instruction */
+        if (o) { if (xl_in((ULONG_PTR)r->ExceptionAddress)) r->ExceptionAddress = (void*)o; c->Rip = o; InterlockedIncrement(&nmapped); } }
     TS *s = get(tid, 0);
     if (s) radd(r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION ? 'a' : r->ExceptionCode == EXCEPTION_SINGLE_STEP ? (s->stepping ? 's' : 'S') : 'x', tid, r, c);
     if (r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && r->NumberParameters >= 2) {
@@ -118,6 +415,12 @@ int pre_dispatch(CONTEXT *c, EXCEPTION_RECORD *r) {
                 if (InterlockedIncrement(&nhit) < 40) L("HIT bp%d at %llx", hit, c->Rip);
                 return 0;
             }
+            if (xl_on && fa == c->Rip && p->closed && !(c->EFlags & TF) && !(s && s->stepping)) {
+                uint8_t *code = xl_get(c->Rip);
+                if (code) { if (s) { s->last_rip = c->Rip; s->last_fa = fa; } eadd(c->Rip, *(ULONG_PTR*)c->Rsp); c->Rip = (ULONG_PTR)code; ReleaseSRWLockExclusive(&lk); InterlockedIncrement(&nblk_enter); oCont(c, FALSE); }
+            }
+            if (fa != c->Rip) { int wr = r->ExceptionInformation[0] == 1; if (wr) InterlockedExchange(&pending_flush, 1);
+                if (InterlockedIncrement(&nwr) <= 60) L("data fault on breakpoint page: kind=%llu fa=%llx rip=%llx prot=%lx", (unsigned long long)r->ExceptionInformation[0], (unsigned long long)fa, (unsigned long long)c->Rip, p->prot); }
             if (!s) s = get(tid, 1);
             if (!s) { pg_open(p); ReleaseSRWLockExclusive(&lk); oCont(c, FALSE); }
             s->last_rip = c->Rip; s->last_fa = fa;
@@ -143,7 +446,7 @@ int pre_dispatch(CONTEXT *c, EXCEPTION_RECORD *r) {
     }
     if (r->ExceptionCode == EXCEPTION_SINGLE_STEP && s && s->stepping) {
         PG *np = pg_find(c->Rip);
-        if (np && page_wanted(np->pg) && !s->had_tf && s->nsusp == 0 && owner(s)) {
+        if (!xl_on && np && page_wanted(np->pg) && !s->had_tf && s->nsusp == 0 && owner(s)) {
             int ok = 1; for (int i = 0; i < MAXT; i++) { TS *o = &tab[i]; if (o->tid && o->tid != tid && owner(o)) ok = 0; }
             for (int n = 0; n < 4; n++) if (en(s, n) && ex(s, n) && s->dr[n] == c->Rip) ok = 0;
             if (ok) { int have = 0; for (int i = 0; i < s->nspg; i++) if (s->spg[i] == np) have = 1;
@@ -154,6 +457,7 @@ int pre_dispatch(CONTEXT *c, EXCEPTION_RECORD *r) {
         s->stepping = 0;
         for (int i = 0; i < s->nspg; i++) { PG *p = s->spg[i]; if (p->open_cnt > 0) p->open_cnt--; if (page_wanted(p->pg)) pg_close(p); }
         s->nspg = 0;
+        if (pending_flush) { InterlockedExchange(&pending_flush, 0); xl_flush(); }   /* code on a breakpoint page was rewritten: drop the copies */
         for (int i = 0; i < s->nsusp; i++) ResumeThread(s->susp[i]);
         s->nsusp = 0;
         if (!s->had_tf) { ReleaseSRWLockExclusive(&lk); c->EFlags &= ~TF; oCont(c, FALSE); }
@@ -168,6 +472,7 @@ extern void kiu_stub(void);
 static void *alloc_near(void *p) { uintptr_t b = (uintptr_t)p & ~(uintptr_t)0xFFFF;
     for (uintptr_t d = 0x10000; d < 0x70000000; d += 0x10000) { void *m = VirtualAlloc((void*)(b - d), 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE); if (m) return m;
         m = VirtualAlloc((void*)(b + d), 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE); if (m) return m; } return NULL; }
+int pre_dispatch(CONTEXT *c, EXCEPTION_RECORD *r) { int v = pre_dispatch0(c, r); xl_unstack(c); return v; }
 static int hook_kiu(void) {
     uint8_t *p = (uint8_t*)GetProcAddress(GetModuleHandleA("ntdll.dll"), "KiUserExceptionDispatcher");
     if (!p || p[0] != 0xfc || p[1] != 0x48 || p[2] != 0x8b || p[3] != 0x05) { L("KiUserExceptionDispatcher: unexpected prologue"); return 0; }
@@ -187,6 +492,24 @@ static void *hook(const char *name, void *fn, uint8_t *slot) {
     memcpy(slot, p, 32); DWORD old; VirtualProtect(p, 16, PAGE_EXECUTE_READWRITE, &old);
     uint8_t j[14] = {0xff,0x25,0,0,0,0}; *(uint64_t*)(j + 6) = (uint64_t)fn; memcpy(p, j, 14);
     VirtualProtect(p, 16, old, &old); FlushInstructionCache(GetCurrentProcess(), p, 16); return slot; }
+typedef NTSTATUS (NTAPI *pProt)(HANDLE, PVOID *, SIZE_T *, ULONG, ULONG *); static pProt oProt;
+/* the program changes protection of a breakpoint page itself: remember what it asked for, keep the page closed, drop copied code */
+static NTSTATUS NTAPI hProt(HANDLE proc, PVOID *base, SIZE_T *size, ULONG np, ULONG *old) {
+    if (vp_self == GetCurrentThreadId() || proc != GetCurrentProcess() || !base || !size || !npg) return oProt(proc, base, size, np, old);
+    ULONG_PTR a = (ULONG_PTR)*base & ~(ULONG_PTR)0xFFF, e = ((ULONG_PTR)*base + *size + 0xFFF) & ~(ULONG_PTR)0xFFF; int hit = 0;
+    for (int i = 0; i < npg; i++) if (pgs[i].pg >= a && pgs[i].pg < e) hit = 1;
+    if (!hit) return oProt(proc, base, size, np, old);
+    int got = 0; for (int i = 0; i < 200 && !(got = TryAcquireSRWLockExclusive(&lk)); i++) Sleep(1);
+    NTSTATUS st = oProt(proc, base, size, np, old);
+    if (st >= 0) { ULONG logical = 0;
+        for (int i = 0; i < npg; i++) { PG *p = &pgs[i]; if (p->pg < a || p->pg >= e) continue;
+            if (!logical) logical = p->prot;
+            if (got && p->closed) { p->prot = np; p->closed = 0; pg_close(p); } }
+        if (old && logical && e - a == 0x1000) *old = logical;
+        if (got) xl_flush(); else InterlockedExchange(&dirty, 1);
+        if (InterlockedIncrement(&nvp) <= 60) L("program changed protection of breakpoint page(s) %llx..%llx to %lx%s", (unsigned long long)a, (unsigned long long)e, np, got ? "" : " (lock busy)"); }
+    if (got) ReleaseSRWLockExclusive(&lk);
+    return st; }
 typedef NTSTATUS (NTAPI *pTerm)(HANDLE, NTSTATUS); static pTerm oTerm;
 typedef NTSTATUS (NTAPI *pSusp)(HANDLE, ULONG *); static pSusp oSusp;
 static void callers(const char *what, HANDLE h, long arg) { void *bt[24]; USHORT n = RtlCaptureStackBackTrace(1, 24, bt, NULL); char line[900]; int p = 0; ULONG_PTR base = (ULONG_PTR)GetModuleHandleA(NULL);
@@ -196,12 +519,31 @@ static void callers(const char *what, HANDLE h, long arg) { void *bt[24]; USHORT
     ULONG_PTR top = (ULONG_PTR)((NT_TIB*)NtCurrentTeb())->StackBase;
     for (int j = 0; j < 400 && (ULONG_PTR)&sp[j + 1] <= top && shown < 24 && p < 850; j++) if (sp[j] > base + 0x1000 && sp[j] < base + 0x5000000) { p += snprintf(line + p, sizeof line - p, " +%llx", (unsigned long long)(sp[j] - base)); shown++; }
     L("%s handle=%p target_tid=%lu arg=%lx callers:%s", what, h, h ? tid_of(h) : GetCurrentThreadId(), arg, line); }
-static NTSTATUS NTAPI hTerm(HANDLE h, NTSTATUS code) { callers("NtTerminateThread", h, code); return oTerm(h, code); }
+static volatile LONG nterm_log;
+static NTSTATUS NTAPI hTerm(HANDLE h, NTSTATUS code) { DWORD t = h ? tid_of(h) : GetCurrentThreadId(); TS *o = get(t, 0); if ((o && owner(o)) || InterlockedIncrement(&nterm_log) < 40) callers(o && owner(o) ? "NtTerminateThread of a breakpoint-owning thread" : "NtTerminateThread", h, code); return oTerm(h, code); }
 static volatile LONG nsusp_log;
-static NTSTATUS NTAPI hSusp(HANDLE h, ULONG *prev) { static __thread int in; if (!in && InterlockedIncrement(&nsusp_log) < 30) { in = 1; callers("NtSuspendThread", h, 0); in = 0; } return oSusp(h, prev); }
+static NTSTATUS NTAPI hSusp(HANDLE h, ULONG *prev) { DWORD t = tid_res(h); int own = t != GetCurrentThreadId() && is_owner_tid(t);
+    if (own && InterlockedIncrement(&nsusp_owner) <= 12) callers("NtSuspendThread of a breakpoint-owning thread", h, 0);
+    int g = own ? gate_enter(t) : 0; NTSTATUS r = oSusp(h, prev); if (g) gate_leave(); return r; }
+typedef NTSTATUS (NTAPI *pFlush)(void); static pFlush oFlush; static volatile LONG nflushwb, napc;
+static DWORD owner_other(void) { DWORD me = GetCurrentThreadId(); for (int i = 0; i < MAXT; i++) if (tab[i].tid && tab[i].tid != me && owner(&tab[i])) return tab[i].tid; return 0; }
+// NtFlushProcessWriteBuffers interrupts every thread of the process.
+static NTSTATUS NTAPI hFlush(void) { if (InterlockedIncrement(&nflushwb) <= 6) callers("NtFlushProcessWriteBuffers", NULL, 0); int g = gate_enter(owner_other()); NTSTATUS r = oFlush(); if (g) gate_leave(); return r; }
+typedef NTSTATUS (NTAPI *pApc)(HANDLE, void *, ULONG_PTR, ULONG_PTR, ULONG_PTR); static pApc oApc;
+static NTSTATUS NTAPI hApc(HANDLE h, void *f, ULONG_PTR a, ULONG_PTR b, ULONG_PTR c) { DWORD t = tid_res(h); int own = t != GetCurrentThreadId() && is_owner_tid(t);
+    if (own && InterlockedIncrement(&napc) <= 6) callers("NtQueueApcThread to a breakpoint-owning thread", h, 0); int g = own ? gate_enter(t) : 0; NTSTATUS r = oApc(h, f, a, b, c); if (g) gate_leave(); return r; }
+static DWORD WINAPI stress2(LPVOID x) { Sleep(25000); L("stress2: FlushProcessWriteBuffers about 150 times a second (gate %s)", gate_on ? "on" : "off"); long n = 0;
+    for (;;) { HANDLE h = NULL; for (int i = 0; i < MAXT; i++) if (tab[i].tid && tab[i].h && owner(&tab[i])) h = tab[i].h;
+        if (h) { DWORD ec = STILL_ACTIVE; if ((GetExitCodeThread(h, &ec) && ec != STILL_ACTIVE)) { L("stress2: OWNER THREAD IS DEAD after %ld flushes (hits=%ld)", n, nhit); return 0; } FlushProcessWriteBuffers(); if (++n % 1000 == 0) L("stress2: %ld flushes, owner alive, hits=%ld", n, nhit); } Sleep(5); } }
+static DWORD WINAPI stress(LPVOID x) { Sleep(25000); L("stress: suspending the breakpoint owner and reading its context about 150 times a second (gate %s)", gate_on ? "on" : "off"); long n = 0;
+    HANDLE q = NULL, h = NULL; for (int i = 0; i < MAXT; i++) if (tab[i].tid && tab[i].h && owner(&tab[i])) { q = tab[i].h; h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, tab[i].tid); }
+    L("stress: handle %p, GetThreadId on it gives %lu", h, h ? GetThreadId(h) : 0);
+    for (;;) {
+        if (h) { DWORD ec = STILL_ACTIVE; if (WaitForSingleObject(q, 0) == WAIT_OBJECT_0 || (GetExitCodeThread(q, &ec) && ec != STILL_ACTIVE) || SuspendThread(h) == (DWORD)-1) { L("stress: OWNER THREAD IS DEAD after %ld suspends (hits=%ld)", n, nhit); return 0; } CONTEXT k; k.ContextFlags = CONTEXT_CONTROL; GetThreadContext(h, &k); ResumeThread(h); if (++n % 1000 == 0) L("stress: %ld suspends, owner alive, hits=%ld", n, nhit); } Sleep(5); } }
 static DWORD WINAPI watchdog(LPVOID x) {
     for (;;) { Sleep(20); DWORD now = GetTickCount();
-        AcquireSRWLockExclusive(&lk);
+        if (!TryAcquireSRWLockExclusive(&lk)) continue;
+        if (dirty) { InterlockedExchange(&dirty, 0); sync_pages(); }
         for (int i = 0; i < MAXT; i++) { TS *s = &tab[i]; if (!s->tid || !s->stepping || now - s->step_tick < 200) continue;
             s->stepping = 0; s->late_step = 1;
             for (int j = 0; j < s->nspg; j++) { PG *p = s->spg[j]; if (p->open_cnt > 0) p->open_cnt--; if (page_wanted(p->pg)) pg_close(p); }
@@ -228,7 +570,8 @@ static void stk(DWORD tid, const char *tag) { HANDLE h = OpenThread(THREAD_SUSPE
 static DWORD WINAPI sampler(LPVOID x) { for (;;) { Sleep(1000); DWORD m = 0, w[4]; AcquireSRWLockShared(&lk); for (int i = 0; i < MAXT; i++) if (tab[i].tid && owner(&tab[i])) m = tab[i].tid; memcpy(w, d_tid, sizeof w); ReleaseSRWLockShared(&lk);
         if (!m) continue; stk(m, "MAIN"); static int c; if (c++ % 5 == 0) for (int i = 0; i < 2; i++) if (w[i] && w[i] != m) stk(w[i], " RDR"); } return 0; }
 static DWORD WINAPI report(LPVOID x) {
-    for (;;) { Sleep(10000); L("stats sets=%ld hits=%ld steps=%ld (continued=%ld) retries=%ld watchdog=%ld late=%ld busy=%ld", nset, nhit, nstep, ncont, nretry, nwd, nlate, nbusy); 
+    for (int tick = 1;; tick++) { Sleep(10000); if (tick % 3 == 0 && xl_code && TryAcquireSRWLockExclusive(&lk)) { ereport(); ReleaseSRWLockExclusive(&lk); }
+        L("stats sets=%ld hits=%ld blocks: entered=%ld built=%ld chained=%ld undecodable=%ld flushes=%ld remapped=%ld | steps=%ld datafaults=%ld protchanges=%ld ctxreads=%ld masked=%ld restored=%ld returnsites=%ld unstacked=%ld retries=%ld watchdog=%ld late=%ld busy=%ld | owner-suspends=%ld parked=%ld not-parked=%ld writebuffer-flushes=%ld owner-apcs=%ld unnamed-handles=%ld | from-client: suspends=%ld parked=%ld", nset, nhit, nblk_enter, nblk_made, nchain, nblk_fail, nflush, nmapped, nstep, nwr, nvp, nctx, nmask, nunmask, ncret, nunstack, nretry, nwd, nlate, nbusy, nsusp_owner, ngate, ngate_to, nflushwb, napc, nblind, sg->remote, sg->remote_parked); pub_owner();
 #ifdef DIAG
         AcquireSRWLockExclusive(&lk); hreport();
         L("  data readers: tid %lu x%ld, %lu x%ld, %lu x%ld | fa first=%llx last=%llx lo=%llx hi=%llx backward-jumps=%ld", d_tid[0], d_cnt[0], d_tid[1], d_cnt[1], d_tid[2], d_cnt[2], (unsigned long long)d_first, (unsigned long long)d_last, (unsigned long long)d_lo, (unsigned long long)d_hi, d_wrap);
@@ -240,14 +583,21 @@ static DWORD WINAPI report(LPVOID x) {
 BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) {
     if (why == DLL_PROCESS_ATTACH) { DisableThreadLibraryCalls(h); static int once; if (once++) return TRUE;
         { char lp[MAX_PATH]; DWORD n = GetModuleFileNameA(h, lp, sizeof lp - 8); char *dot = n ? strrchr(lp, '.') : NULL; if (dot) { strcpy(dot, ".log"); lg = fopen(lp, "a"); } } /* log sits next to the DLL */ char exe[MAX_PATH]; GetModuleFileNameA(NULL, exe, sizeof exe);
-        L("drshim v7 attached to %s pid=%lu", exe, GetCurrentProcessId());
+        L("drshim v10 attached to %s pid=%lu", exe, GetCurrentProcessId()); sg_init();
         tramp = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
         oCont = (pCont)hook("NtContinue", hCont, tramp + 128); oSet = (pSetCtx)hook("NtSetContextThread", hSet, tramp); oGet = (pGetCtx)hook("NtGetContextThread", hGet, tramp + 64);
-        if (oCont) hook_kiu();
+        if (oCont) hook_kiu(); oProt = (pProt)(tramp + 256); /* valid before the patch lands: hook() itself calls VirtualProtect */ if (!hook("NtProtectVirtualMemory", hProt, tramp + 256)) { oProt = NULL; L("protection changes by the program are not tracked"); } if (GetEnvironmentVariableA("DRSHIM_NOBLOCKS", NULL, 0)) { xl_on = 0; L("block execution off (DRSHIM_NOBLOCKS)"); } else xl_init();
         CreateThread(NULL, 0, watchdog, NULL, 0, NULL);
         CreateThread(NULL, 0, report, NULL, 0, NULL);
 #ifdef DIAG
-        CreateThread(NULL, 0, sampler, NULL, 0, NULL); oTerm = (pTerm)hook("NtTerminateThread", hTerm, tramp + 192);
+        CreateThread(NULL, 0, sampler, NULL, 0, NULL);
 #endif
+        oTerm = (pTerm)(tramp + 192); if (!hook("NtTerminateThread", hTerm, tramp + 192)) oTerm = NULL;
+        if (GetEnvironmentVariableA("DRSHIM_NOGATE", NULL, 0)) { gate_on = 0; L("gate off (DRSHIM_NOGATE)"); }
+        oSusp = (pSusp)(tramp + 320); if (!hook("NtSuspendThread", hSusp, tramp + 320)) { oSusp = NULL; L("NtSuspendThread is not hooked"); }
+        oFlush = (pFlush)(tramp + 384); if (!hook("NtFlushProcessWriteBuffers", hFlush, tramp + 384)) { oFlush = NULL; L("NtFlushProcessWriteBuffers is not hooked"); }
+        oApc = (pApc)(tramp + 448); if (!hook("NtQueueApcThread", hApc, tramp + 448)) { oApc = NULL; L("NtQueueApcThread is not hooked"); }
+        if (GetEnvironmentVariableA("DRSHIM_STRESS", NULL, 0)) CreateThread(NULL, 0, stress, NULL, 0, NULL);
+        if (GetEnvironmentVariableA("DRSHIM_STRESS2", NULL, 0)) CreateThread(NULL, 0, stress2, NULL, 0, NULL);
         }
     return TRUE; }

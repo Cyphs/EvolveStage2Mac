@@ -1,10 +1,12 @@
 # Note for the Modded Evolve developers
 
-Stage 2 closes itself at the main menu under CrossOver on Apple Silicon. This is the cause and a working fix you could fold into your hook layer. Related crash ticket from the same machine: TICKET-24WGCV.
+Three things stop Stage 2 from being playable under CrossOver on Apple Silicon. Each has a cause that was reproduced and a workaround in this repo; each would be simpler to deal with on your side.
 
-## Cause
+Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 and 27.0.1, M4 and M5, client 0.2.113 and 0.2.114, Patch-1.3-Hotfix-11.
 
-Environment: CrossOver 26.3.0, macOS 27.0, M4, client 0.2.113, Patch-1.3-Hotfix-11.
+Tickets sent from the test machine while experimental builds of the shim were loaded: TICKET-24WGCV and TICKET-5HFKG3. Both crashes were caused by those builds, not by the game or the mod. Sorry for the noise.
+
+## 1. The game closes itself at the main menu
 
 1. About 8 s after the main menu loads, the main thread of `Evolve.exe` calls `SetThreadContext` on itself with
    `Dr0=0x141a082fc Dr1=0x14187ae7c Dr2=0x1410f0f58 Dr3=0x1416935ac Dr7=0x155` (four execute breakpoints).
@@ -16,34 +18,48 @@ On a working system those four addresses are hit about 240 times per second at t
 
 Ruled out: graphics backend, MSync, CPU topology, Low Power Mode, the mod's own `SetThreadContext` users, the quick exit, and the Linux-client DLL overrides.
 
-## Fix: emulate the breakpoints in-process
+**If you control the code that sets these breakpoints:** letting it use another mechanism when debug registers are unavailable removes the need for everything below. Detection: set a debug register on a scratch thread and read it back; 0 means unavailable.
 
-`src/drshim.c` (about 300 lines, MIT) does this as an injected DLL. Since your hook DLL is already in the process, the same logic could live there and switch on only when needed.
+**Otherwise, emulation** (`src/drshim.c`, MIT). Since your hook DLL is already in the process, the same logic could live there.
 
-Detection: set a debug register on a scratch thread and read it back. If it reads 0, hardware breakpoints are unavailable. (Or check for `wine_get_version` in `ntdll` plus a translated process.)
-
-Mechanism:
-
-- Hook `NtSetContextThread` / `NtGetContextThread` to keep a per-thread shadow of DR0-3, DR6, DR7 and return it on reads.
-- Hook `NtContinue` so debug registers carried in a `CONTEXT` are tracked too.
+- Hook `NtSetContextThread` / `NtGetContextThread` / `NtContinue` to keep a per-thread shadow of DR0-3, DR6, DR7.
 - Hook `KiUserExceptionDispatcher` to see exceptions before any handler.
-- Mark every page containing an enabled execute breakpoint `PAGE_READONLY`.
-- On an execute fault on such a page:
-  - thread owns a breakpoint at exactly `Rip`: rewrite the record to `EXCEPTION_SINGLE_STEP`, set `Dr6`, fill the DR fields, and let it dispatch normally. Honour the resume flag so the instruction can run after the handler returns.
-  - otherwise: restore the page protection, set the trap flag, continue; on the resulting single-step, protect the page again. A thread that is the only breakpoint owner can keep stepping until it leaves the breakpoint pages.
+- Mark every page containing an enabled execute breakpoint `PAGE_READONLY`. Wine on Rosetta enforces no-execute on such pages; a fault costs about 25 µs.
+- Execute fault exactly at a breakpoint the thread owns: rewrite the record to `EXCEPTION_SINGLE_STEP`, set `Dr6`, fill the DR fields, dispatch normally. Honour the resume flag.
+- Any other execute fault on those pages: run the code from a private copy, one basic block at a time, ending each block before a breakpoint address. Single-stepping it with the trap flag instead also works but costs 22,000 traps a second and holds gameplay to about 30 fps; with block copies it is 6,000 to 7,500 a second and 50 to 60 fps at 1080p on a base M4.
 
-## Things that went wrong on the way (so you can skip them)
+Things that went wrong on the way:
 
 - **Do not patch the code** (int3 at the addresses). The code around the breakpoints checksums itself and the game jumps to garbage within seconds.
-- **Do not use `PAGE_NOACCESS`.** The worker thread (`+0x16e0f9d -> +0x3bdc18a`) regularly reads all four breakpoint pages, about 15,500 reads per pass. With `PAGE_READONLY` those reads are free. Wine on Rosetta does enforce no-execute on read-only pages.
-- **Never suspend a thread that is in the middle of a trap-flag step.** A suspend signal arriving in that window makes Wine abort the thread (`err:virtual:virtual_setup_exception nested exception on signal stack`). The process keeps running with a dead main thread, which looks like a freeze.
+- **Do not use `PAGE_NOACCESS`.** The worker thread (`+0x16e0f9d -> +0x3bdc18a`) regularly reads all four breakpoint pages, about 15,500 reads per pass.
 - **One-shot `PAGE_GUARD` is not enough.** It misses hits; the game later clears the registers and still ends in `Runaway thread`.
-- If a step is abandoned by a timeout, a later fault can arrive with the trap flag still set by the shim. Do not mistake it for the game's own trap flag, or a stray single-step reaches the game unhandled (exit code `0x80000004`).
+- **The game rewrites code on a breakpoint page at every level load** (8 bytes at `Evolve.exe+0x16937f5`, written from `0x1442772ed` / `0x143b9c3c3`). Copied blocks must be dropped when those pages are written or re-protected, or stale code runs and a worker thread crashes (this was TICKET-5HFKG3).
+- The four pages are small islands the surrounding code jumps into for a single call or jump (`ff 90 a8 07 00 00; 90; e9 ..`, `48 87 2c 24 c3`, `ff 64 24 f8`). Calls made from a copied block need a return address that leads back into the copy, and the real one must be put back before an exception or a stack walk sees it.
+
+## 2. The picture freezes, music keeps playing
+
+Your `GameStallRecorder` suspends the game's main thread from the client process to record where it is (`DIAG_STALL` lines). Under Wine a suspend is delivered to the thread as a signal. If it lands while that thread is taking one of the execute faults from section 1, Wine reports `err:virtual:virtual_setup_exception nested exception on signal stack` (fault address `_sigtramp`) and aborts the thread. The process stays up with no main thread, exit code 0, nothing in `Game.log`.
+
+- Reproduced on demand: suspending the main thread about 150 times a second from another process kills it after roughly 250 to 1,200 suspends. `src/tstress.c` does this.
+- In a normal session the recorder suspended the main thread 176 times in under seven minutes, in bursts of up to 65 a minute around level loads, level exits and focus changes. The suspend counts in Wine's server log match the `DIAG_STALL` counts minute for minute.
+- `MODDED_EVOLVE_OVERLAY=0` does not stop the recorder.
+
+This only exists because of the emulation in section 1, so it is not your bug. Two ways it could go away on your side: skip the stall recorder's thread sampling when the game runs under Wine on macOS (your `diagnostics-switches.json` looks like the place), or fix section 1 so there are no faults to collide with.
+
+The workaround here: `drgate.dll`, loaded into the client, hooks `NtSuspendThread`; before the main thread is suspended it is asked, through a shared section, to wait at a safe point in ordinary code. The recorder keeps working. `NtFlushProcessWriteBuffers` and in-process suspends are covered the same way by `drshim.dll`.
+
+## 3. "Install update" loops
+
+`apply-update.cmd` copies the staged update with `robocopy "%ME_SRC%" "%ME_DST%" /E /R:5 /W:1 /NFL /NDL /NJH /NJS`. CrossOver's `robocopy.exe` is a Wine stub that copies nothing. The client restarts on the old version, logs `SELF_UPDATE_APPLY_FAILED code=16`, and offers the update again; with `required=True` the player cannot get past it.
+
+A fallback to `xcopy /E /Y` or a copy done by the client itself when `robocopy` fails would fix it for every Wine user. The workaround here is a small real `robocopy.exe` placed in the bottle (`src/robocopy.c`).
+
+## A request, not a bug
+
+PlayStation controllers work once CrossOver is told to present them as XInput devices, but the game then shows Xbox button prompts. A prompt-style option in the client would cover that for Mac and Windows players alike.
 
 ## What is verified and what is not
 
-Verified: with the shim, `--stage2-smoke ... host --keep` reaches the menu and stays there for runs of 3 to 4.5 minutes at about 60 fps, around 18,000 emulation exceptions per second on the main thread, no `Runaway thread`.
+Verified: signed in online, solo modes, sessions up to 20 minutes, a 10-minute match played to the end, level loads and exits, on an M4 Mac mini and an M5 MacBook Pro. 50 to 65 fps at 1080p with DXMT. Update 0.2.113 to 0.2.114 applied through the client's own updater with the replacement `robocopy`.
 
-Not verified: online play, lobbies, loading a match, long sessions. A few `WATCHDOG` recoveries per run (a step whose trap did not arrive within 200 ms) have an unknown cause.
-
-A lighter option, if you control it: if the code that sets these breakpoints can be told to use a different mechanism when debug registers are unavailable, none of this emulation is needed.
+Not verified: online matches with other players, exclusive fullscreen, gamepads, long sessions. The freeze has not recurred in three sessions since the gate was added; before, it appeared in roughly every second or third.

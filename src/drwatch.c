@@ -1,7 +1,7 @@
 // drwatch: waits for every new <exe> process and loads <dll> into it (LoadLibrary via a remote thread).
 // usage: drwatch.exe [exe-name] [dll-path] [delay-ms]
 //   defaults: Evolve.exe, drshim.dll next to drwatch.exe, 3000 ms after the process appears.
-// One instance per session; log is drwatch.log next to drwatch.exe.
+// One instance per watched program; log is drwatch.log next to drwatch.exe.
 #include <windows.h>
 #include <tlhelp32.h>
 #include <stdio.h>
@@ -18,7 +18,7 @@ int main(int argc, char **argv) {
     char self[MAX_PATH], dll[MAX_PATH]; GetModuleFileNameA(NULL, self, sizeof self); char *b = strrchr(self, '\\'); if (b) b[1] = 0;
     snprintf(logp, sizeof logp, "%sdrwatch.log", self); snprintf(dll, sizeof dll, "%sdrshim.dll", self);
     const char *exe = argc > 1 ? argv[1] : "Evolve.exe"; if (argc > 2) snprintf(dll, sizeof dll, "%s", argv[2]); int delay = argc > 3 ? atoi(argv[3]) : 3000;
-    HANDLE mx = CreateMutexA(NULL, TRUE, "drwatch-single-instance"); if (GetLastError() == ERROR_ALREADY_EXISTS) return 0; (void)mx;
+    char mn[64]; snprintf(mn, sizeof mn, "drwatch-single-instance-%s", exe); HANDLE mx = CreateMutexA(NULL, TRUE, mn);   /* one instance per watched program */ if (GetLastError() == ERROR_ALREADY_EXISTS) return 0; (void)mx;
     if (GetFileAttributesA(dll) == INVALID_FILE_ATTRIBUTES) { L("cannot find %s", dll); return 1; }
     L("watching for %s -> %s", exe, dll);
     DWORD done[64]; int nd = 0;
