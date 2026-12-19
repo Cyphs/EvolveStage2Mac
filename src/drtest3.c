@@ -17,7 +17,7 @@ static LONG CALLBACK veh(EXCEPTION_POINTERS *e) {
     if (e->ExceptionRecord->ExceptionCode == EXCEPTION_SINGLE_STEP && (unsigned char*)e->ContextRecord->Rip == pg + 0x100) { InterlockedIncrement(&hits); e->ContextRecord->EFlags |= 0x10000; return EXCEPTION_CONTINUE_EXECUTION; }
     if (e->ExceptionRecord->ExceptionCode == EXCEPTION_BREAKPOINT) { InterlockedIncrement(&bps); e->ContextRecord->Rip++; return EXCEPTION_CONTINUE_EXECUTION; }
     return EXCEPTION_CONTINUE_SEARCH; }
-static DWORD WINAPI setter(LPVOID p) { SuspendThread(mainThread); CONTEXT c = {0}; c.ContextFlags = CONTEXT_DEBUG_REGISTERS; c.Dr0 = (DWORD64)(pg + 0x100); c.Dr7 = 1; SetThreadContext(mainThread, &c); ResumeThread(mainThread); return 0; }
+static DWORD WINAPI setter(LPVOID p) { (void)p; SuspendThread(mainThread); CONTEXT c = {0}; c.ContextFlags = CONTEXT_DEBUG_REGISTERS; c.Dr0 = (DWORD64)(pg + 0x100); c.Dr7 = 1; SetThreadContext(mainThread, &c); ResumeThread(mainThread); return 0; }
 int main(int argc, char **argv) {
     o = fopen(argc > 1 ? argv[1] : "drtest3.txt", "w"); if (!o) return 1; if (argc > 2) fprintf(o, "loaded shim=%p\n", (void*)LoadLibraryA(argv[2]));
     pg = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);

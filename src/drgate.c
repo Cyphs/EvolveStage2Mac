@@ -9,7 +9,19 @@
 typedef struct { volatile LONG lock, ack; volatile DWORD tid, owner_tid, pid; volatile LONG remote, remote_parked; } SG;
 static SG *sg; static FILE *lg; static volatile LONG nlog;
 static void L(const char *fmt, ...) { if (!lg) return; SYSTEMTIME t; GetLocalTime(&t); va_list a; va_start(a, fmt); fprintf(lg, "[%02d:%02d:%02d.%03d] ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds); vfprintf(lg, fmt, a); fputc('\n', lg); fflush(lg); va_end(a); }
-static SG *shared(void) { if (sg) return sg; HANDLE m = OpenFileMappingA(FILE_MAP_ALL_ACCESS, FALSE, "drshim_gate"); if (!m) return NULL; SG *v = (SG*)MapViewOfFile(m, FILE_MAP_ALL_ACCESS, 0, 0, 4096); CloseHandle(m); if (v) { sg = v; L("gate section opened (game pid %lu)", v->pid); } return sg; }
+// The section belongs to one run of the game. When the game is closed and started again while the client stays open,
+// the new game process makes a new section, so the view of the old one is dropped as soon as that game has exited.
+static HANDLE game;   /* the game process the mapped section came from */
+static SG *shared(void) {
+    static volatile LONG busy; SG *cur = sg;
+    if (cur && !(game && WaitForSingleObject(game, 0) == WAIT_OBJECT_0)) return cur;
+    if (InterlockedCompareExchange(&busy, 1, 0)) return NULL;   /* another thread is reconnecting: this one suspend goes ungated */
+    if (sg) { sg = NULL; CloseHandle(game); game = NULL; }   /* the old view (one page) stays mapped: another thread may still be using it */
+    HANDLE m = OpenFileMappingA(FILE_MAP_ALL_ACCESS, FALSE, "drshim_gate"); if (!m) { InterlockedExchange(&busy, 0); return NULL; }
+    SG *v = (SG*)MapViewOfFile(m, FILE_MAP_ALL_ACCESS, 0, 0, 4096); CloseHandle(m); if (!v) { InterlockedExchange(&busy, 0); return NULL; }
+    HANDLE p = v->pid ? OpenProcess(SYNCHRONIZE, FALSE, v->pid) : NULL;
+    if (!p || WaitForSingleObject(p, 0) == WAIT_OBJECT_0) { if (p) CloseHandle(p); UnmapViewOfFile(v); InterlockedExchange(&busy, 0); return NULL; }   /* left over from a game that is gone */
+    game = p; sg = v; nlog = 0; L("gate section opened (game pid %lu)", v->pid); InterlockedExchange(&busy, 0); return v; }
 typedef NTSTATUS (NTAPI *pSusp)(HANDLE, ULONG *); static pSusp oSusp;
 static DWORD tid_res(HANDLE h, DWORD *pid) { HANDLE d = NULL; DWORD t = GetThreadId(h); *pid = t ? GetProcessIdOfThread(h) : 0; if (t) return t;
     if (DuplicateHandle(GetCurrentProcess(), h, GetCurrentProcess(), &d, THREAD_QUERY_LIMITED_INFORMATION, FALSE, 0)) { t = GetThreadId(d); *pid = GetProcessIdOfThread(d); CloseHandle(d); } return t; }
@@ -31,7 +43,7 @@ static void *hook(const char *name, void *fn, uint8_t *slot) {
     memcpy(slot, p, 32); DWORD old; VirtualProtect(p, 16, PAGE_EXECUTE_READWRITE, &old);
     uint8_t j[14] = {0xff,0x25,0,0,0,0}; *(uint64_t*)(j + 6) = (uint64_t)fn; memcpy(p, j, 14);
     VirtualProtect(p, 16, old, &old); FlushInstructionCache(GetCurrentProcess(), p, 16); return slot; }
-BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) { if (why == DLL_PROCESS_ATTACH) { DisableThreadLibraryCalls(h);
+BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) { (void)r; if (why == DLL_PROCESS_ATTACH) { DisableThreadLibraryCalls(h);
         char lp[MAX_PATH]; DWORD n = GetModuleFileNameA(h, lp, sizeof lp - 8); char *dot = n ? strrchr(lp, '.') : NULL; if (dot) { strcpy(dot, ".log"); lg = fopen(lp, "a"); }
         uint8_t *tramp = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
         oSusp = (pSusp)tramp; if (!tramp || !hook("NtSuspendThread", hSusp, tramp)) { oSusp = NULL; L("drgate: NtSuspendThread not hooked"); } else L("drgate attached to pid=%lu", GetCurrentProcessId()); }

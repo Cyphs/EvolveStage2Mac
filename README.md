@@ -90,16 +90,16 @@ Tested with a DualSense over USB: menus and gameplay work. Button prompts show X
 Log files appear in `C:\drshim`:
 
 - `drwatch.log` gets `ModdedEvolveLauncher.exe pid=... inject=ok` when the client starts and `Evolve.exe pid=... inject=ok` when the game starts.
-- `drshim.log` gets a `SetContext ... Dr7=155` line when the menu is reached, then a `stats` line every 10 seconds with `hits` counting up. The end of that line, `from-client: suspends=N parked=M`, counts the pauses that used to cause the freeze.
+- `drshim.log` (started fresh each time the game starts; the run before is kept as `drshim.prev.log`) gets a `SetContext ... Dr7=155` line when the menu is reached, then a `stats` line every 10 seconds with `hits` counting up. The end of that line, `from-client: suspends=N parked=M`, counts the pauses that used to cause the freeze.
 - `drgate.log` gets `drgate attached`.
 
 No new line in `drwatch.log`, or `inject=FAILED`, means it didn't load.
 
 ## Limits
 
-- The freeze has not come back in the sessions since `drgate.dll` was added (three, on two Macs), where before it showed up in roughly every second or third session. That is encouraging, not proof.
+- The freeze has not come back in the sessions since `drgate.dll` was added (six, on two Macs), where before it showed up in roughly every second or third session. That is encouraging, not proof.
+- One crash is unexplained. Twice the game has crashed two seconds into a tutorial level (`c0000005 @ Evolve.exe+0x2eb700`, in a worker thread). The same levels load fine most of the time, including straight after the crash, and I could not make it happen on purpose. I don't know whether this project, the game or the mod is responsible.
 - Exclusive fullscreen with app switching is not retested. An early version went to a black screen that way; borderless window is what was used for everything above.
-- Mouse movement felt off to me in game. Not looked into.
 - 2560x1440 on a base M4 is borderline; 1080p is the comfortable setting there.
 - Only relevant to Wine on Rosetta. Windows doesn't need it, and Linux has working debug registers.
 - macOS 28 and later: this depends on Rosetta 2, which is what CrossOver uses to run the game on Apple Silicon today. Apple has said Rosetta will be cut back after macOS 27, with a subset kept for older Intel games. If CrossOver keeps using Rosetta, this is still needed. If it moves to a different translator, this may stop being needed or may need changes. Untested either way.

@@ -4,7 +4,10 @@ Three things stop Stage 2 from being playable under CrossOver on Apple Silicon. 
 
 Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 and 27.0.1, M4 and M5, client 0.2.113 and 0.2.114, Patch-1.3-Hotfix-11.
 
-Tickets sent from the test machine while experimental builds of the shim were loaded: TICKET-24WGCV and TICKET-5HFKG3. Both crashes were caused by those builds, not by the game or the mod. Sorry for the noise.
+Tickets sent from the test machine:
+
+- TICKET-24WGCV (`80000004 @ Evolve.exe+0x3b9c000`): caused by an experimental build of the shim that let one of its own single-step exceptions reach the game. Not yours. Sorry for the noise.
+- TICKET-5HFKG3 and TICKET-RNT6E5 (both `c0000005 @ Evolve.exe+0x2eb700`): unexplained. Both happened two seconds into a tutorial level (hunter tutorial as Markov; monster tutorial as Goliath, loaded right after quitting the hunter one). A worker thread faulted reading `0x1428d707c`, which is in the image's `.data` section, at `Evolve.exe+0x2eb787`. The first was on an older build and I blamed stale copied code; the second was on the current build, which drops its copies on every rewrite, so that explanation no longer holds. The same sequence did not crash when repeated three times. If you see this signature from Windows players it is not the shim; if you never do, it probably is.
 
 ## 1. The game closes itself at the main menu
 
@@ -33,7 +36,7 @@ Things that went wrong on the way:
 - **Do not patch the code** (int3 at the addresses). The code around the breakpoints checksums itself and the game jumps to garbage within seconds.
 - **Do not use `PAGE_NOACCESS`.** The worker thread (`+0x16e0f9d -> +0x3bdc18a`) regularly reads all four breakpoint pages, about 15,500 reads per pass.
 - **One-shot `PAGE_GUARD` is not enough.** It misses hits; the game later clears the registers and still ends in `Runaway thread`.
-- **The game rewrites code on a breakpoint page at every level load** (8 bytes at `Evolve.exe+0x16937f5`, written from `0x1442772ed` / `0x143b9c3c3`). Copied blocks must be dropped when those pages are written or re-protected, or stale code runs and a worker thread crashes (this was TICKET-5HFKG3).
+- **The game rewrites code on a breakpoint page at every level load** (8 bytes at `Evolve.exe+0x16937f5`, written from `0x1442772ed` / `0x143b9c3c3`). Copied blocks must be dropped when those pages are written or re-protected, or stale code runs.
 - The four pages are small islands the surrounding code jumps into for a single call or jump (`ff 90 a8 07 00 00; 90; e9 ..`, `48 87 2c 24 c3`, `ff 64 24 f8`). Calls made from a copied block need a return address that leads back into the copy, and the real one must be put back before an exception or a stack walk sees it.
 
 ## 2. The picture freezes, music keeps playing
@@ -62,4 +65,4 @@ PlayStation controllers work once CrossOver is told to present them as XInput de
 
 Verified: signed in online, solo modes, sessions up to 20 minutes, a 10-minute match played to the end, level loads and exits, on an M4 Mac mini and an M5 MacBook Pro. 50 to 65 fps at 1080p with DXMT. Update 0.2.113 to 0.2.114 applied through the client's own updater with the replacement `robocopy`.
 
-Not verified: online matches with other players, exclusive fullscreen, gamepads, long sessions. The freeze has not recurred in three sessions since the gate was added; before, it appeared in roughly every second or third.
+Not verified: online matches with other players, exclusive fullscreen, gamepads, long sessions. The freeze has not recurred in six sessions since the gate was added; before, it appeared in roughly every second or third.

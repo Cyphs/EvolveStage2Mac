@@ -18,7 +18,8 @@
 //
 // Environment switches, for testing: DRSHIM_NOBLOCKS, DRSHIM_NOCACHERET, DRSHIM_FASTRET, DRSHIM_NOGATE,
 // DRSHIM_STRESS (suspend the owner ~150 times a second), DRSHIM_STRESS2 (FlushProcessWriteBuffers likewise).
-// Build: x86_64-w64-mingw32-gcc -O2 -shared -o drshim.dll drshim.c    Log: drshim.log next to the DLL.
+// Build: x86_64-w64-mingw32-gcc -O2 -shared -o drshim.dll drshim.c
+// Log: drshim.log next to the DLL, started fresh on every load; the previous one is kept as drshim.prev.log.
 #include <windows.h>
 #include <stdio.h>
 #include <stdint.h>
@@ -47,7 +48,9 @@ static void hadd(ULONG_PTR rip, int exec) { unsigned i = (unsigned)((rip * 0x9E3
 static void L(const char *fmt, ...);
 static DWORD d_tid[4]; static LONG d_cnt[4]; static ULONG_PTR d_lo = ~0ull, d_hi, d_last, d_first; static LONG d_wrap;
 static void dadd(DWORD tid, ULONG_PTR fa) { for (int i = 0; i < 4; i++) { if (d_tid[i] == tid || !d_tid[i]) { d_tid[i] = tid; d_cnt[i]++; break; } }
-    if (!d_first) d_first = fa; if (fa < d_last) d_wrap++; d_last = fa; if (fa < d_lo) d_lo = fa; if (fa > d_hi) d_hi = fa; }
+    if (!d_first) d_first = fa;
+    if (fa < d_last) d_wrap++;
+    d_last = fa; if (fa < d_lo) d_lo = fa; if (fa > d_hi) d_hi = fa; }
 static void stk(DWORD tid, const char *tag);
 #define RN 64
 static struct { DWORD tick, tid, code; ULONG_PTR rip, fa; DWORD fl; char what; } ring[RN]; static unsigned rpos; static int rdumps;
@@ -174,7 +177,8 @@ typedef struct { int len, kind, cc, ripoff, modrm_off, rsp_base, reg; ULONG_PTR 
 static int xl_dec(const uint8_t *p, ULONG_PTR addr, INS *o) {
     int i = 0, p66 = 0, rexw = 0, rex = 0, map = 0, vex = 0, modrm = 0, imm = 0; memset(o, 0, sizeof *o);
     for (;; i++) { uint8_t b = p[i]; if (b == 0x66) p66 = 1; else if (b == 0x67) return 0;
-        else if (!(b == 0xF2 || b == 0xF3 || b == 0x2E || b == 0x36 || b == 0x3E || b == 0x26 || b == 0x64 || b == 0x65 || b == 0xF0)) break; if (i > 6) return 0; }
+        else if (!(b == 0xF2 || b == 0xF3 || b == 0x2E || b == 0x36 || b == 0x3E || b == 0x26 || b == 0x64 || b == 0x65 || b == 0xF0)) break;
+        if (i > 6) return 0; }
     if ((p[i] & 0xF0) == 0x40) { rex = p[i]; rexw = (rex >> 3) & 1; i++; }
     uint8_t op = p[i++];
     if (op == 0xC5) { if (rex) return 0; vex = 1; i++; map = 1; op = p[i++]; }
@@ -265,7 +269,8 @@ static void *xl_near(void *p, SIZE_T size, DWORD prot) { uintptr_t b = (uintptr_
         m = VirtualAlloc((void*)(b + 0x8000000 + d), size, MEM_COMMIT | MEM_RESERVE, prot); if (m) return m; } return NULL; }
 static void xl_init(void) { void *img = GetModuleHandleA(NULL);
     for (uintptr_t d = 0x9000000; d < 0x60000000 && !xl_code; d += 0x1000000) xl_code = VirtualAlloc((void*)(((uintptr_t)img & ~(uintptr_t)0xFFFF) + d), XL_CODE, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-    if (!xl_code) xl_code = xl_near(img, XL_CODE, PAGE_EXECUTE_READWRITE); xl_slot = xl_near(img, XL_NSLOT * 8, PAGE_READWRITE);
+    if (!xl_code) xl_code = xl_near(img, XL_CODE, PAGE_EXECUTE_READWRITE);
+    xl_slot = xl_near(img, XL_NSLOT * 8, PAGE_READWRITE);
     xl_starget = VirtualAlloc(NULL, XL_NSLOT * 8, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE); xl_blk = VirtualAlloc(NULL, XL_NBLK * sizeof(BLK), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     xl_hash = VirtualAlloc(NULL, XL_HASH * sizeof(int), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE); xl_map_ = VirtualAlloc(NULL, XL_NMAP * sizeof(IMAP), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (!xl_code || !xl_slot || !xl_starget || !xl_blk || !xl_hash || !xl_map_) { xl_on = 0; L("block execution disabled: allocation failed"); return; }
@@ -360,12 +365,15 @@ static uint8_t *xl_get(ULONG_PTR a) {
 static int xl_in(ULONG_PTR rip) { return xl_code && rip >= (ULONG_PTR)xl_code && rip < (ULONG_PTR)xl_w; }
 /* copied-code address -> address of the original instruction (0 if unknown) */
 static ULONG_PTR xl_orig(ULONG_PTR rip) { int lo = 0, hi = xl_nblk - 1; while (lo < hi) { int mid = (lo + hi + 1) / 2; if ((ULONG_PTR)xl_blk[mid].code <= rip) lo = mid; else hi = mid - 1; }
-    if (xl_nblk == 0) return 0; BLK *b = &xl_blk[lo]; if (rip < (ULONG_PTR)b->code || rip >= (ULONG_PTR)b->code + b->clen) return 0; uint32_t off = (uint32_t)(rip - (ULONG_PTR)b->code); ULONG_PTR r = 0;
+    if (xl_nblk == 0) return 0;
+    BLK *b = &xl_blk[lo]; if (rip < (ULONG_PTR)b->code || rip >= (ULONG_PTR)b->code + b->clen) return 0;
+    uint32_t off = (uint32_t)(rip - (ULONG_PTR)b->code); ULONG_PTR r = 0;
     for (uint32_t i = 0; i < b->n; i++) { if ((xl_map_[b->m0 + i].coff & 0x7FFFFFFF) <= off) r = xl_map_[b->m0 + i].orig; else break; } return r; }
 /* if v is exactly a return landing pad inside copied code: the original return address it stands for, else 0 */
 static ULONG_PTR xl_landing(ULONG_PTR rip) { int lo = 0, hi = xl_nblk - 1; if (xl_nblk == 0) return 0; while (lo < hi) { int mid = (lo + hi + 1) / 2; if ((ULONG_PTR)xl_blk[mid].code <= rip) lo = mid; else hi = mid - 1; }
     BLK *b = &xl_blk[lo]; if (rip < (ULONG_PTR)b->code || rip >= (ULONG_PTR)b->code + b->clen) return 0; uint32_t off = (uint32_t)(rip - (ULONG_PTR)b->code) | 0x80000000u;
-    for (uint32_t i = 0; i < b->n; i++) if (xl_map_[b->m0 + i].coff == off) return xl_map_[b->m0 + i].orig; return 0; }
+    for (uint32_t i = 0; i < b->n; i++) if (xl_map_[b->m0 + i].coff == off) return xl_map_[b->m0 + i].orig;
+    return 0; }
 /* Before an exception is handed to the program, every return address on this thread's stack that points at a landing pad
  * is put back to the original one, so handlers, unwinding and stack walks only ever see the program's own addresses. */
 static volatile LONG nunstack;
@@ -373,7 +381,7 @@ static void xl_unstack(CONTEXT *c) { if (!xr_on) return; ULONG_PTR top = (ULONG_
     for (ULONG_PTR *q = (ULONG_PTR*)(c->Rsp & ~(ULONG_PTR)7); (ULONG_PTR)(q + 1) <= top; q++) { ULONG_PTR v = *q; if (v >= lo && v < hi) { ULONG_PTR o = xl_landing(v); if (o) { *q = o; InterlockedIncrement(&nunstack); } } } }
 /* stack walks that do not involve an exception (RtlVirtualUnwind, RtlCaptureStackBackTrace) ask this for the function a
  * copied-code address belongs to */
-static PRUNTIME_FUNCTION CALLBACK xl_fn_cb(DWORD64 pc, PVOID ctx) { ULONG_PTR o = xl_orig((ULONG_PTR)pc); DWORD64 base; return o ? RtlLookupFunctionEntry(o, &base, NULL) : NULL; }
+static PRUNTIME_FUNCTION CALLBACK xl_fn_cb(DWORD64 pc, PVOID ctx) { (void)ctx; ULONG_PTR o = xl_orig((ULONG_PTR)pc); DWORD64 base; return o ? RtlLookupFunctionEntry(o, &base, NULL) : NULL; }
 /* where block entries (one trap each) come from: reported every 30 s so the expensive ones can be found */
 #define EN 4096
 typedef struct { ULONG_PTR a, ret; LONG n; } ENT; static ENT etab[EN];
@@ -389,7 +397,8 @@ static void ereport(void) { ULONG_PTR base = (ULONG_PTR)GetModuleHandleA(NULL); 
         p += snprintf(line + p, sizeof line - p, " +%llx%s x%ld [%llx]", (unsigned long long)(etab[b].a - base), xl_is_dr(etab[b].a) ? "(bp)" : isret ? "(r)" : "", etab[b].n, (unsigned long long)(etab[b].ret - base)); etab[b].n = -etab[b].n; if (p > 1700) break; }
     L("  top:%s", line);
     if (GetEnvironmentVariableA("DRSHIM_BYTES", NULL, 0)) { static int done; if (done++ < 2) { int shown = 0; for (int i = 0; i < EN && shown < 70; i++) if (etab[i].a && !xl_is_dr(etab[i].a)) { const uint8_t *q = (const uint8_t*)etab[i].a; char hx[200]; int n = 0;
-        for (int k = -16; k < 12; k++) n += snprintf(hx + n, sizeof hx - n, k == 0 ? "| %02x " : "%02x ", q[k]); L("   bytes +%llx: %s", (unsigned long long)(etab[i].a - base), hx); shown++; } } }
+        for (int k = -16; k < 12; k++) n += snprintf(hx + n, sizeof hx - n, k == 0 ? "| %02x " : "%02x ", q[k]);
+        L("   bytes +%llx: %s", (unsigned long long)(etab[i].a - base), hx); shown++; } } }
     memset(etab, 0, sizeof etab); }
 static int pre_dispatch0(CONTEXT *c, EXCEPTION_RECORD *r) {
     DWORD tid = GetCurrentThreadId();
@@ -492,6 +501,11 @@ static void *hook(const char *name, void *fn, uint8_t *slot) {
     memcpy(slot, p, 32); DWORD old; VirtualProtect(p, 16, PAGE_EXECUTE_READWRITE, &old);
     uint8_t j[14] = {0xff,0x25,0,0,0,0}; *(uint64_t*)(j + 6) = (uint64_t)fn; memcpy(p, j, 14);
     VirtualProtect(p, 16, old, &old); FlushInstructionCache(GetCurrentProcess(), p, 16); return slot; }
+/* 1 if the ntdll function has the form hook() / hook_kiu() expect. Checked for all of the essential ones before any is patched. */
+static int hookable(const char *name) { uint8_t *p = (uint8_t*)GetProcAddress(GetModuleHandleA("ntdll.dll"), name); static const uint8_t sig[] = {0x4c,0x8b,0xd1,0xb8};
+    if (!p) return 0;
+    if (!strcmp(name, "KiUserExceptionDispatcher")) return p[0] == 0xfc && p[1] == 0x48 && p[2] == 0x8b && p[3] == 0x05;
+    return !memcmp(p, sig, 4) && p[0x15] == 0xeb; }
 typedef NTSTATUS (NTAPI *pProt)(HANDLE, PVOID *, SIZE_T *, ULONG, ULONG *); static pProt oProt;
 /* the program changes protection of a breakpoint page itself: remember what it asked for, keep the page closed, drop copied code */
 static NTSTATUS NTAPI hProt(HANDLE proc, PVOID *base, SIZE_T *size, ULONG np, ULONG *old) {
@@ -531,16 +545,17 @@ static DWORD owner_other(void) { DWORD me = GetCurrentThreadId(); for (int i = 0
 static NTSTATUS NTAPI hFlush(void) { if (InterlockedIncrement(&nflushwb) <= 6) callers("NtFlushProcessWriteBuffers", NULL, 0); int g = gate_enter(owner_other()); NTSTATUS r = oFlush(); if (g) gate_leave(); return r; }
 typedef NTSTATUS (NTAPI *pApc)(HANDLE, void *, ULONG_PTR, ULONG_PTR, ULONG_PTR); static pApc oApc;
 static NTSTATUS NTAPI hApc(HANDLE h, void *f, ULONG_PTR a, ULONG_PTR b, ULONG_PTR c) { DWORD t = tid_res(h); int own = t != GetCurrentThreadId() && is_owner_tid(t);
-    if (own && InterlockedIncrement(&napc) <= 6) callers("NtQueueApcThread to a breakpoint-owning thread", h, 0); int g = own ? gate_enter(t) : 0; NTSTATUS r = oApc(h, f, a, b, c); if (g) gate_leave(); return r; }
-static DWORD WINAPI stress2(LPVOID x) { Sleep(25000); L("stress2: FlushProcessWriteBuffers about 150 times a second (gate %s)", gate_on ? "on" : "off"); long n = 0;
+    if (own && InterlockedIncrement(&napc) <= 6) callers("NtQueueApcThread to a breakpoint-owning thread", h, 0);
+    int g = own ? gate_enter(t) : 0; NTSTATUS r = oApc(h, f, a, b, c); if (g) gate_leave(); return r; }
+static DWORD WINAPI stress2(LPVOID x) { (void)x; Sleep(25000); L("stress2: FlushProcessWriteBuffers about 150 times a second (gate %s)", gate_on ? "on" : "off"); long n = 0;
     for (;;) { HANDLE h = NULL; for (int i = 0; i < MAXT; i++) if (tab[i].tid && tab[i].h && owner(&tab[i])) h = tab[i].h;
         if (h) { DWORD ec = STILL_ACTIVE; if ((GetExitCodeThread(h, &ec) && ec != STILL_ACTIVE)) { L("stress2: OWNER THREAD IS DEAD after %ld flushes (hits=%ld)", n, nhit); return 0; } FlushProcessWriteBuffers(); if (++n % 1000 == 0) L("stress2: %ld flushes, owner alive, hits=%ld", n, nhit); } Sleep(5); } }
-static DWORD WINAPI stress(LPVOID x) { Sleep(25000); L("stress: suspending the breakpoint owner and reading its context about 150 times a second (gate %s)", gate_on ? "on" : "off"); long n = 0;
+static DWORD WINAPI stress(LPVOID x) { (void)x; Sleep(25000); L("stress: suspending the breakpoint owner and reading its context about 150 times a second (gate %s)", gate_on ? "on" : "off"); long n = 0;
     HANDLE q = NULL, h = NULL; for (int i = 0; i < MAXT; i++) if (tab[i].tid && tab[i].h && owner(&tab[i])) { q = tab[i].h; h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, tab[i].tid); }
     L("stress: handle %p, GetThreadId on it gives %lu", h, h ? GetThreadId(h) : 0);
     for (;;) {
         if (h) { DWORD ec = STILL_ACTIVE; if (WaitForSingleObject(q, 0) == WAIT_OBJECT_0 || (GetExitCodeThread(q, &ec) && ec != STILL_ACTIVE) || SuspendThread(h) == (DWORD)-1) { L("stress: OWNER THREAD IS DEAD after %ld suspends (hits=%ld)", n, nhit); return 0; } CONTEXT k; k.ContextFlags = CONTEXT_CONTROL; GetThreadContext(h, &k); ResumeThread(h); if (++n % 1000 == 0) L("stress: %ld suspends, owner alive, hits=%ld", n, nhit); } Sleep(5); } }
-static DWORD WINAPI watchdog(LPVOID x) {
+static DWORD WINAPI watchdog(LPVOID x) { (void)x;
     for (;;) { Sleep(20); DWORD now = GetTickCount();
         if (!TryAcquireSRWLockExclusive(&lk)) continue;
         if (dirty) { InterlockedExchange(&dirty, 0); sync_pages(); }
@@ -567,9 +582,10 @@ static void stk(DWORD tid, const char *tag) { HANDLE h = OpenThread(THREAD_SUSPE
     char line[1500]; int p = snprintf(line, sizeof line, "%s tid=%lu rip=%llx rsp=%llx |", tag, tid, (unsigned long long)k.Rip, (unsigned long long)k.Rsp); int shown = 0;
     for (int j = 0; j < n && shown < 40 && p < 1400; j++) if (buf[j] > base + 0x1000 && buf[j] < base + 0x5000000) { p += snprintf(line + p, sizeof line - p, " +%llx", (unsigned long long)(buf[j] - base)); shown++; }
     L("%s", line); }
-static DWORD WINAPI sampler(LPVOID x) { for (;;) { Sleep(1000); DWORD m = 0, w[4]; AcquireSRWLockShared(&lk); for (int i = 0; i < MAXT; i++) if (tab[i].tid && owner(&tab[i])) m = tab[i].tid; memcpy(w, d_tid, sizeof w); ReleaseSRWLockShared(&lk);
-        if (!m) continue; stk(m, "MAIN"); static int c; if (c++ % 5 == 0) for (int i = 0; i < 2; i++) if (w[i] && w[i] != m) stk(w[i], " RDR"); } return 0; }
-static DWORD WINAPI report(LPVOID x) {
+static DWORD WINAPI sampler(LPVOID x) { (void)x; for (;;) { Sleep(1000); DWORD m = 0, w[4]; AcquireSRWLockShared(&lk); for (int i = 0; i < MAXT; i++) if (tab[i].tid && owner(&tab[i])) m = tab[i].tid; memcpy(w, d_tid, sizeof w); ReleaseSRWLockShared(&lk);
+        if (!m) continue;
+        stk(m, "MAIN"); static int c; if (c++ % 5 == 0) for (int i = 0; i < 2; i++) if (w[i] && w[i] != m) stk(w[i], " RDR"); } return 0; }
+static DWORD WINAPI report(LPVOID x) { (void)x;
     for (int tick = 1;; tick++) { Sleep(10000); if (tick % 3 == 0 && xl_code && TryAcquireSRWLockExclusive(&lk)) { ereport(); ReleaseSRWLockExclusive(&lk); }
         L("stats sets=%ld hits=%ld blocks: entered=%ld built=%ld chained=%ld undecodable=%ld flushes=%ld remapped=%ld | steps=%ld datafaults=%ld protchanges=%ld ctxreads=%ld masked=%ld restored=%ld returnsites=%ld unstacked=%ld retries=%ld watchdog=%ld late=%ld busy=%ld | owner-suspends=%ld parked=%ld not-parked=%ld writebuffer-flushes=%ld owner-apcs=%ld unnamed-handles=%ld | from-client: suspends=%ld parked=%ld", nset, nhit, nblk_enter, nblk_made, nchain, nblk_fail, nflush, nmapped, nstep, nwr, nvp, nctx, nmask, nunmask, ncret, nunstack, nretry, nwd, nlate, nbusy, nsusp_owner, ngate, ngate_to, nflushwb, napc, nblind, sg->remote, sg->remote_parked); pub_owner();
 #ifdef DIAG
@@ -580,13 +596,16 @@ static DWORD WINAPI report(LPVOID x) {
 
         for (int i = 0; i < MAXT; i++) { TS *o = &tab[i]; if (o->tid && owner(o)) L("  owner tid=%lu last_rip=%llx last_fa=%llx stepping=%d rf=%llx", o->tid, (unsigned long long)o->last_rip, (unsigned long long)o->last_fa, o->stepping, (unsigned long long)o->rf_addr); } }
     return 0; }
-BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) {
+BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) { (void)r;
     if (why == DLL_PROCESS_ATTACH) { DisableThreadLibraryCalls(h); static int once; if (once++) return TRUE;
-        { char lp[MAX_PATH]; DWORD n = GetModuleFileNameA(h, lp, sizeof lp - 8); char *dot = n ? strrchr(lp, '.') : NULL; if (dot) { strcpy(dot, ".log"); lg = fopen(lp, "a"); } } /* log sits next to the DLL */ char exe[MAX_PATH]; GetModuleFileNameA(NULL, exe, sizeof exe);
+        { char lp[MAX_PATH]; DWORD n = GetModuleFileNameA(h, lp, sizeof lp - 8); char *dot = n ? strrchr(lp, '.') : NULL; if (dot) { strcpy(dot, ".log"); char pv[MAX_PATH + 8]; memcpy(pv, lp, dot - lp); strcpy(pv + (dot - lp), ".prev.log"); MoveFileExA(lp, pv, MOVEFILE_REPLACE_EXISTING); lg = fopen(lp, "w"); } } /* log sits next to the DLL */ char exe[MAX_PATH]; GetModuleFileNameA(NULL, exe, sizeof exe);
         L("drshim v10 attached to %s pid=%lu", exe, GetCurrentProcessId()); sg_init();
         tramp = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+        if (!tramp || !hookable("NtContinue") || !hookable("NtSetContextThread") || !hookable("NtGetContextThread") || !hookable("KiUserExceptionDispatcher")) {
+            L("ntdll is not in the form this was written for: nothing installed, the program runs as if drshim were not loaded"); return TRUE; }
         oCont = (pCont)hook("NtContinue", hCont, tramp + 128); oSet = (pSetCtx)hook("NtSetContextThread", hSet, tramp); oGet = (pGetCtx)hook("NtGetContextThread", hGet, tramp + 64);
-        if (oCont) hook_kiu(); oProt = (pProt)(tramp + 256); /* valid before the patch lands: hook() itself calls VirtualProtect */ if (!hook("NtProtectVirtualMemory", hProt, tramp + 256)) { oProt = NULL; L("protection changes by the program are not tracked"); } if (GetEnvironmentVariableA("DRSHIM_NOBLOCKS", NULL, 0)) { xl_on = 0; L("block execution off (DRSHIM_NOBLOCKS)"); } else xl_init();
+        hook_kiu();
+        oProt = (pProt)(tramp + 256); /* valid before the patch lands: hook() itself calls VirtualProtect */ if (!hook("NtProtectVirtualMemory", hProt, tramp + 256)) { oProt = NULL; L("protection changes by the program are not tracked"); } if (GetEnvironmentVariableA("DRSHIM_NOBLOCKS", NULL, 0)) { xl_on = 0; L("block execution off (DRSHIM_NOBLOCKS)"); } else xl_init();
         CreateThread(NULL, 0, watchdog, NULL, 0, NULL);
         CreateThread(NULL, 0, report, NULL, 0, NULL);
 #ifdef DIAG

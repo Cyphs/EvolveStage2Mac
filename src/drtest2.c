@@ -25,7 +25,7 @@ static LONG CALLBACK veh(EXCEPTION_POINTERS *e) {
 }
 
 static HANDLE mainThread;
-static DWORD WINAPI setter(LPVOID p) {
+static DWORD WINAPI setter(LPVOID p) { (void)p;
     SuspendThread(mainThread);
     CONTEXT c = {0}; c.ContextFlags = CONTEXT_DEBUG_REGISTERS;
     BOOL g1 = GetThreadContext(mainThread, &c);

@@ -24,13 +24,15 @@ static int done(int code) { wchar_t lf[512]; int have = GetEnvironmentVariableW(
 #ifdef LOGFILE
     if (!have) { wcscpy(lf, LOGFILE); have = 1; }
 #endif
-    if (have) { FILE *f = _wfopen(lf, L"a"); if (f) { fwprintf(f, L"%ls -> exit %d (copied %ld, same %ld, failed %ld)\n", GetCommandLineW(), code, copied, skipped, failed); fclose(f); } } return code; }
+    if (have) { FILE *f = _wfopen(lf, L"a"); if (f) { fwprintf(f, L"%ls -> exit %d (copied %ld, same %ld, failed %ld)\n", GetCommandLineW(), code, copied, skipped, failed); fclose(f); } }
+    return code; }
 // The command line is split the way robocopy does it: quotes group words and a backslash is always just a backslash,
 // so "C:\some folder\" ends at the second quote instead of swallowing the rest of the line.
 static int split(wchar_t *cl, wchar_t **out, int max) { int n = 0; wchar_t *p = cl;
     while (*p && n < max) { while (*p == L' ' || *p == L'\t') p++; if (!*p) break; wchar_t *w = p, *o = p; int q = 0;
         for (; *p && (q || (*p != L' ' && *p != L'\t')); p++) { if (*p == L'"') q = !q; else *o++ = *p; }
-        if (*p) p++; *o = 0; out[n++] = w; }
+        if (*p) p++;
+        *o = 0; out[n++] = w; }
     return n; }
 int wmain(void) { const wchar_t *src = NULL, *dst = NULL; static wchar_t cl[8192]; wchar_t *argv[64]; wcsncpy(cl, GetCommandLineW(), 8191); int argc = split(cl, argv, 64);
     for (int i = 1; i < argc; i++) { const wchar_t *p = argv[i];
@@ -39,6 +41,7 @@ int wmain(void) { const wchar_t *src = NULL, *dst = NULL; static wchar_t cl[8192
     if (!src || !dst) { fwprintf(stderr, L"usage: robocopy <source> <destination> [/E] [/R:n] [/W:n]\n"); return done(16); }
     DWORD at = GetFileAttributesW(src); if (at == INVALID_FILE_ATTRIBUTES || !(at & FILE_ATTRIBUTE_DIRECTORY)) { fwprintf(stderr, L"robocopy: source folder not found: %ls\n", src); return done(16); }
     wchar_t s[1024], d[1024]; wcsncpy(s, src, 1023); wcsncpy(d, dst, 1023); s[1023] = d[1023] = 0;
-    for (size_t n = wcslen(s); n > 3 && (s[n - 1] == L'\\' || s[n - 1] == L'/'); n--) s[n - 1] = 0; for (size_t n = wcslen(d); n > 3 && (d[n - 1] == L'\\' || d[n - 1] == L'/'); n--) d[n - 1] = 0;
+    for (size_t n = wcslen(s); n > 3 && (s[n - 1] == L'\\' || s[n - 1] == L'/'); n--) s[n - 1] = 0;
+    for (size_t n = wcslen(d); n > 3 && (d[n - 1] == L'\\' || d[n - 1] == L'/'); n--) d[n - 1] = 0;
     walk(s, d); (void)empty;
     return done((failed ? 8 : 0) | (copied ? 1 : 0)); }
