@@ -1,106 +1,101 @@
 # evolve-mac-drshim
 
-A small compatibility shim that lets **Modded Evolve (Stage 2)** stay running under **CrossOver on Apple Silicon Macs**.
+Keeps **Modded Evolve (Stage 2)** running under **CrossOver on Apple Silicon Macs**.
 
-Without it, the game reaches the main menu and then shuts itself down about 15 seconds later (`[Error] Runaway thread` in `Game.log`). With it, the game stays at the menu at a normal frame rate.
+On a Mac the game gets to the main menu and then closes itself about 15 seconds later (`[Error] Runaway thread` in `Game.log`). With these three files loaded it stays open.
 
-> This is an unofficial community workaround. It was built with AI assistance by someone who is not on the Modded Evolve team. It does not modify, patch or decrypt any game or mod file. Use it at your own risk.
+Unofficial and AI-assisted. I'm not on the Modded Evolve team. Nothing in the game or the mod is modified, patched or decrypted. Use at your own risk.
 
-## Status
+Tested on an M4 Mac mini, macOS 27.0, CrossOver 26.3.0, Modded Evolve client 0.2.113, game Patch-1.3-Hotfix-11.
 
-| What | Result |
+| | |
 | --- | --- |
-| Main menu, local test mode (`--stage2-smoke`) | Works. Several runs of 3 to 4.5 minutes at about 60 fps |
-| Online play, lobbies, matches, long sessions | Not verified yet |
+| Main menu, local test mode | Stays up, about 60 fps, runs of 3 to 4.5 minutes |
+| Online: menu | One session got in and stayed up 95 seconds until it was closed from outside (not a crash) |
+| Online: lobbies, matches, long sessions | Not tested yet |
 
-Tested on: M4 Mac mini, macOS 27.0, CrossOver 26.3.0, Modded Evolve client 0.2.113, game Patch-1.3-Hotfix-11.
+## Install
 
-## Quick start
-
-1. Install Modded Evolve in a CrossOver bottle as usual (see the bottle settings below).
-2. Download this repository (green **Code** button, then **Download ZIP**) and unzip it.
-3. Copy the three files from `bin/` into a new folder on the bottle's C: drive, for example `C:\drshim`:
+1. Set up Modded Evolve in a CrossOver bottle the normal way.
+2. Download this repo (green **Code** button, **Download ZIP**) and unzip it.
+3. In CrossOver, right-click the bottle and pick **Open C: Drive**. Make a folder there called `drshim` and copy these three files from `bin/` into it:
    - `drshim.dll`
    - `drwatch.exe`
    - `PlayEvolve.bat`
+4. In CrossOver, select the bottle, click **Run Command**, enter `C:\drshim\PlayEvolve.bat`, tick **Save command as a launcher**, and run it.
+5. The Modded Evolve client opens. Use it like normal.
 
-   In CrossOver, right-click the bottle and choose **Open C: Drive** to get there in Finder.
-4. In CrossOver, select the bottle, choose **Run Command**, and run `C:\drshim\PlayEvolve.bat`.
-   Tick **Save command as a launcher** if you want an icon for next time.
-5. The Modded Evolve client opens. Use it exactly as you normally would.
+Start the game from that launcher every time. If the client is started any other way the files aren't loaded and the game closes at the menu again.
 
-Always start the game through `PlayEvolve.bat` (or make sure `drwatch.exe` is already running). If you start the client some other way, the shim is not loaded and the game will close at the menu as before.
+To uninstall, delete the `drshim` folder and the launcher.
 
-To remove it, delete the folder. Nothing else is changed.
-
-## CrossOver bottle settings
-
-These are the settings the working setup uses:
+## CrossOver settings
 
 | Setting | Value |
 | --- | --- |
 | Bottle type | Windows 10 64-bit |
+| Graphics | DXMT |
 | MSync | On |
-| Graphics backend | DXMT |
-| ESync, DXVK, D3DMetal | Off / not used |
-| Library overrides | None needed |
+| DLSS | Off |
+| High Resolution Mode | Off |
 
-The failure itself does not depend on the graphics backend or MSync, but this is the combination that was tested.
+The menu shutdown happens on every graphics setting, so this isn't part of the fix. With the shim loaded, at the menu:
 
-## How to tell it is working
+- DXMT: about 60 fps
+- DXVK: about 60 fps
+- D3DMetal: about 24 fps in two sessions, but both were logged as minimised, so treat that number as unreliable
 
-- `drwatch.log` (next to `drwatch.exe`) gets a line like `Evolve.exe pid=1312 inject=ok` each time the game starts.
-- `drshim.log` (next to `drshim.dll`) gets a `SetContext ... Dr7=155` line when the game reaches the menu, then a `stats` line every 10 seconds with `hits` going up.
-- The game does not close itself at the menu.
+Nothing beat DXMT, so that's the one to use.
 
-If `drwatch.log` says `inject=FAILED`, or there is no new line, the shim was not loaded.
+## Checking it loaded
 
-## What the problem is
+Two log files appear next to the three files:
 
-About 8 seconds after the main menu loads, `Evolve.exe` sets four hardware execute breakpoints on its own main thread (x86 debug registers DR0 to DR3) and expects to receive a single-step exception each time one of those addresses runs. That happens about 240 times a second.
+- `drwatch.log` gets a line like `Evolve.exe pid=1312 inject=ok` each time the game starts.
+- `drshim.log` gets a `SetContext ... Dr7=155` line when the menu is reached, then a `stats` line every 10 seconds with `hits` counting up.
 
-Apple's Rosetta 2 does not support x86 debug registers. Wine reports success for the call but the breakpoints never fire. The game then waits 7.5 seconds for a worker thread that never finishes, logs `Runaway thread`, and performs a normal shutdown.
+No new line in `drwatch.log`, or `inject=FAILED`, means it didn't load.
 
-## How the shim works
+## Limits
 
-`drshim.dll` emulates those breakpoints inside the game process:
+- Lobbies, matches and long sessions are untested.
+- The main thread takes around 18,000 extra exceptions a second. The menu held 60 fps; heavier scenes are unknown.
+- A few times a session a step doesn't finish within 200 ms and gets recovered (`WATCHDOG` in `drshim.log`). A breakpoint can be missed in that window. Cause unknown.
+- Only relevant to Wine on Rosetta. Windows doesn't need it, and Linux has working debug registers.
 
-- It hooks `NtSetContextThread`, `NtGetContextThread`, `NtContinue` and `KiUserExceptionDispatcher` in `ntdll`, so the game can set and read back debug registers as on Windows.
-- Each page that holds an enabled breakpoint is made readable but not executable. Reading the page costs nothing. Executing on it faults into the shim.
-- If the faulting thread is exactly at a breakpoint address, the fault is delivered to the game as the single-step exception a real breakpoint would have produced.
-- Otherwise the instruction is run under the CPU trap flag and the page is protected again.
+## Technical background
 
-No code bytes are changed, which matters because the game checksums that code.
+About 8 seconds after the main menu loads, `Evolve.exe` sets four hardware execute breakpoints on its own main thread (x86 debug registers DR0 to DR3) and expects a single-step exception every time one of those addresses runs, roughly 240 times a second.
 
-`drwatch.exe` only waits for `Evolve.exe` to start and loads `drshim.dll` into it.
+Rosetta 2 has no debug registers. Wine reports the call as successful but nothing ever fires. The game waits 7.5 seconds on a worker thread that never finishes, logs `Runaway thread`, and shuts down normally.
 
-## Known limits
+`drshim.dll` emulates the breakpoints inside the game process:
 
-- Only the main menu in local test mode has been verified so far.
-- The main thread takes roughly 18,000 extra exceptions per second while breakpoints are active. Frame rate held at 60 fps at the menu; heavier scenes are untested.
-- A few times per session a single-step does not complete within 200 ms and the shim recovers (`WATCHDOG` in `drshim.log`). A breakpoint can be missed during that window. The cause is not known.
-- This is specific to Wine on Rosetta. It is not needed on Windows, and Linux has working debug registers.
+- It hooks `NtSetContextThread`, `NtGetContextThread`, `NtContinue` and `KiUserExceptionDispatcher` in `ntdll`, so debug registers can be set and read back like on Windows.
+- Pages holding an enabled breakpoint are made readable but not executable. Reads are free; execution faults into the shim.
+- A fault exactly at a breakpoint address is handed to the game as the single-step exception a real breakpoint would raise.
+- Any other instruction on those pages is run under the trap flag and the page is protected again.
 
-## Building from source
+No code bytes change, which matters because the game checksums that code.
+
+`drwatch.exe` waits for `Evolve.exe` to start and loads `drshim.dll` into it. `PlayEvolve.bat` starts `drwatch.exe` and then the client.
+
+The write-up for the Modded Evolve developers is in [DEVNOTE.md](DEVNOTE.md).
+
+## Building
 
 ```sh
 brew install mingw-w64
 ./build.sh
 ```
 
-`bin/drshim-diag.dll` is the same shim with extra logging (step histogram, main-thread stack samples).
-
-`bin/drtest2.exe` checks debug-register behaviour on its own. Run it in the bottle with an output file, and optionally the shim:
+`bin/drshim-diag.dll` is the same thing with extra logging. `bin/drtest2.exe` tests debug registers on its own:
 
 ```
-drtest2.exe C:\drshim\out.txt                       (no shim: 0 breakpoint hits under Rosetta)
-drtest2.exe C:\drshim\out.txt C:\drshim\drshim.dll  (with shim: 1 hit, same as Windows)
+drtest2.exe C:\drshim\out.txt                       0 breakpoint hits under Rosetta
+drtest2.exe C:\drshim\out.txt C:\drshim\drshim.dll  1 hit, same as Windows
 ```
-
-## For the Modded Evolve developers
-
-See [DEVNOTE.md](DEVNOTE.md) for the technical write-up and what a built-in fix could look like.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
