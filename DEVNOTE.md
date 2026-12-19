@@ -2,7 +2,7 @@
 
 Three things stop Stage 2 from being playable under CrossOver on Apple Silicon. Each has a cause that was reproduced and a workaround in this repo; each would be simpler to deal with on your side.
 
-Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 and 27.0.1, M4 and M5, client 0.2.113 to 0.2.117, Patch-1.3-Hotfix-11 to Hotfix-14.
+Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 and 27.0.1, M4 and M5, client 0.2.113 to 0.2.117, Patch-1.3-Hotfix-11 to Hotfix-15.
 
 Tickets sent from the test machine:
 
@@ -62,7 +62,7 @@ In four of them Wine printed `wine client error:<tid>: read: Bad address` at the
 
 Your client's suspends are not the trigger: it froze with every suspend of a game thread blocked in a test build of `drgate`, and again with suspends of the main thread skipped whenever it was not at a safe point. Snapshots need care: some seconds after `FREEZE_DETECTED` the client suspends the game's threads to capture them, and they then show up stopped in Wine's SIGUSR1 handler, some holding the mutex. Snapshots taken six seconds into a freeze, before that capture, show only threads waiting for the mutex and none holding it.
 
-MSync matters for the fd-cache kind only. With MSync on, four runs of level restarts in the range froze that way within 2 to 5 restarts, with and without focus loss. With `WINEMSYNC=0`, two runs of 11 and 8 restarts never did. I have not measured the frame-rate cost properly: 59 fps in the range, 51 in the hunter tutorial, one run each. The memory-map kind still happened with MSync off: on a first load and on a reload while switching apps, on a restart with no focus loss (D3DMetal), and the Esc case above. In that last restart freeze, a snapshot from before your client logged `FREEZE_DETECTED` already shows several threads stopped in Wine's SIGUSR1 handler and three thread-pool workers in `NtTerminateThread` waiting in `pthread_join`; I have not worked out what stops them.
+MSync may matter for the fd-cache kind; the samples are small, so treat this as worth testing, not settled. With MSync on, four runs of level restarts in the range froze that way within 2 to 5 restarts, with and without focus loss. With `WINEMSYNC=0`, two runs of 11 and 8 restarts never did. I have not measured the frame-rate cost properly: 59 fps in the range, 51 in the hunter tutorial, one run each. The memory-map kind still happened with MSync off: on a first load and on a reload while switching apps, on a restart with no focus loss (D3DMetal), and the Esc case above. In that last restart freeze, a snapshot from before your client logged `FREEZE_DETECTED` already shows several threads stopped in Wine's SIGUSR1 handler and three thread-pool workers in `NtTerminateThread` waiting in `pthread_join`; I have not worked out what stops them.
 
 What I can't tell is why that read fails, or whether your range code (the crash guards and the vtable and code patches for the neutral dummy) is involved beyond the timing: one freeze fell in the second the guards were installed, another in the second the dummy patch was written.
 
@@ -91,4 +91,4 @@ tstress.exe <tid> <seconds> 5 drgate.dll    the same, through the gate
 
 Verified: signed in online, solo modes, sessions up to 20 minutes, a 10-minute match played to the end, level loads and exits, on a base M4 Mac mini and a base M5 MacBook Pro (16 GB each). 50 to 65 fps at 1080p with DXMT. Updates 0.2.113 through 0.2.117 applied through the client's own updater with the replacement `robocopy`.
 
-Not verified: online matches with other players, exclusive fullscreen, Bluetooth controllers, long sessions. In tutorials and solo modes the freeze has not recurred in more than a dozen sessions since the gate was added; before, it appeared in roughly every second or third. It still happens in sessions that use the Practice Range (section 2).
+Two quick play matches with other players were played to the end (one with MSync off on Hotfix-14, one with MSync on on Hotfix-15). Not verified: exclusive fullscreen, Bluetooth controllers, long sessions. In tutorials and solo modes the freeze has not recurred in more than a dozen sessions since the gate was added; before, it appeared in roughly every second or third. It still happens in sessions that use the Practice Range (section 2).

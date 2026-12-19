@@ -12,7 +12,7 @@ Unofficial and AI-assisted. I'm not on the Modded Evolve team. Nothing in the ga
 
 ## Tested
 
-CrossOver 26.3.0, Modded Evolve client 0.2.114 to 0.2.117, game Patch-1.3-Hotfix-12 to Hotfix-14, signed in online, solo modes, borderless window, DXMT, game on an external NVMe SSD over USB. Frame rates are the game's own 30-second averages with the game in front.
+CrossOver 26.3.0, Modded Evolve client 0.2.114 to 0.2.117, game Patch-1.3-Hotfix-12 to Hotfix-15, signed in online, solo modes and quick play, borderless window, DXMT, game on an external NVMe SSD over USB. Frame rates are the game's own 30-second averages with the game in front.
 
 | Mac | Resolution | Frame rate |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ CrossOver 26.3.0, Modded Evolve client 0.2.114 to 0.2.117, game Patch-1.3-Hotfix
 | M4 Mac mini (base model, 16 GB), macOS 27.0 | 2560x1440 | 50 to 61 fps in one run, 36 to 41 in another (on Hotfix-11) |
 | M5 MacBook Pro (base model, 16 GB), macOS 27.0.1 | 1920x1200 | 55 fps (one short session, on Hotfix-11) |
 
-Hotfix-12 brought the mod's own fps fix; rows marked Hotfix-11 were measured before it and should now be better. Longest session 20 minutes; a 10-minute match was played to the end. Online matches against other players are not tested. The game drops to about 30 fps whenever it is not the front window; that is the game, not this.
+Hotfix-12 brought the mod's own fps fix; rows marked Hotfix-11 were measured before it and should now be better. Longest session 20 minutes; a 10-minute match was played to the end. Two quick play matches with other players were played to the end: 42 fps on one map (Hotfix-14, MSync off), 56 fps on another (Hotfix-15, MSync on). The game drops to about 30 fps whenever it is not the front window; that is the game, not this.
 
 ## Install
 
@@ -76,7 +76,7 @@ If something goes wrong, those two files and `drgate.log` are what to attach to 
 
 ## Limits
 
-- The freeze is not gone. In tutorials and solo modes it has not come back in more than a dozen sessions, where before it showed up in roughly every second or third. In sessions that load the Practice Range it still happens often: fifteen times in one night. If you use the Practice Range, turning MSync off stopped one kind (two runs of 11 and 8 level restarts without it, against a freeze within 2 to 5 restarts in each of four runs with MSync on). It can still freeze there on a restart, when switching apps during a load, or on Esc, and MSync off may cost frame rate in other levels (51 fps in the hunter tutorial in the one run I measured), so I leave it on otherwise. D3DMetal was no better. The cause is not found yet.
+- The freeze is not gone. In tutorials and solo modes it has not come back in more than a dozen sessions, where before it showed up in roughly every second or third. In sessions that load the Practice Range it still happens often: fifteen times in one night. It can freeze there on a restart, when switching apps during a load, or on Esc. MSync may or may not be behind it and is worth trying both ways: in a few runs each, restarting the level froze within 2 to 5 restarts with MSync on and not in 8 to 11 restarts with it off, but it also froze with MSync off, and I have not measured what turning it off does to frame rate. D3DMetal was no better in one run. The cause is not found yet.
 - One crash is unexplained. Four times in about thirty sessions the game crashed failing to read one of its own variables (`c0000005 @ Evolve.exe+0x2eb700`, `+0x26d700`, `+0xe07800`): three times in a tutorial level, once in the Practice Range. I could not make it happen on purpose.
 - Exclusive fullscreen with app switching is not retested; borderless window is what was used.
 - 2560x1440 on a base M4 is borderline.
