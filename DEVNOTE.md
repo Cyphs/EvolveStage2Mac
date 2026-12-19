@@ -2,7 +2,7 @@
 
 Three things stop Stage 2 from being playable under CrossOver on Apple Silicon. Each has a cause that was reproduced and a workaround in this repo; each would be simpler to deal with on your side.
 
-Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 and 27.0.1, M4 and M5, client 0.2.113 and 0.2.114, Patch-1.3-Hotfix-11 and Hotfix-12 (the executable is the same in both).
+Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 and 27.0.1, M4 and M5, client 0.2.113 to 0.2.117, Patch-1.3-Hotfix-11 to Hotfix-14.
 
 Tickets sent from the test machine:
 
@@ -51,6 +51,16 @@ This only exists because of the emulation in section 1, so it is not your bug. T
 
 The workaround here: `drgate.dll`, loaded into the client, hooks `NtSuspendThread`; before the main thread is suspended it is asked, through a shared section, to wait at a safe point in ordinary code. The recorder keeps working. `NtFlushProcessWriteBuffers` and in-process suspends are covered the same way by `drshim.dll`.
 
+Still open: the game still freezes the same way, nine times in one night, each time in a session that had loaded the Practice Range (while the range loaded, on restarts, during play there, and once two seconds after `sessions.stop` in the team lobby afterwards). Tutorials and solo modes on the same build have not frozen so far; that is a few hours of play, not proof.
+
+The main thread is not aborted in these. Thread snapshots show it and 20 to 40 other threads waiting on a mutex inside Wine's ntdll that is never released: the fd-cache mutex in six, the memory-map mutex in three.
+
+In three of them Wine printed `wine client error:<tid>: read: Bad address` at the moment of the freeze, which means a read of a server reply failed with EFAULT and Wine ended that thread; the fd-cache mutex was left held each time. In the one case where thread starts were logged, the thread was a thread-pool worker (start address in `ntdll`) created within 5 ms of three others on a level restart, and nothing in the process ran after that. The previous workers had exited two seconds earlier. So it dies while starting. In another freeze, with every server request traced, no thread died and no request failed, yet the memory-map mutex stayed held with no thread inside it.
+
+Your client's suspends are not the trigger: it froze with every suspend of a game thread blocked in a test build of `drgate`, and again with suspends of the main thread skipped whenever it was not at a safe point. Snapshots need care: some seconds after `FREEZE_DETECTED` the client suspends the game's threads to capture them, and they then show up stopped in Wine's SIGUSR1 handler, some holding the mutex. Snapshots taken six seconds into a freeze, before that capture, show only threads waiting for the mutex and none holding it.
+
+What I can't tell is why that read fails, or whether your range code (the crash guards and the vtable and code patches for the neutral dummy) is involved beyond the timing: one freeze fell in the second the guards were installed, another in the second the dummy patch was written.
+
 ## 3. "Install update" loops
 
 `apply-update.cmd` copies the staged update with `robocopy "%ME_SRC%" "%ME_DST%" /E /R:5 /W:1 /NFL /NDL /NJH /NJS`. CrossOver's `robocopy.exe` is a Wine stub that copies nothing. The client restarts on the old version, logs `SELF_UPDATE_APPLY_FAILED code=16`, and offers the update again; with `required=True` the player cannot get past it.
@@ -78,6 +88,6 @@ tstress.exe <tid> <seconds> 5 drgate.dll    the same, through the gate
 
 ## What is verified and what is not
 
-Verified: signed in online, solo modes, sessions up to 20 minutes, a 10-minute match played to the end, level loads and exits, on a base M4 Mac mini and a base M5 MacBook Pro (16 GB each). 50 to 65 fps at 1080p with DXMT. Update 0.2.113 to 0.2.114 applied through the client's own updater with the replacement `robocopy`.
+Verified: signed in online, solo modes, sessions up to 20 minutes, a 10-minute match played to the end, level loads and exits, on a base M4 Mac mini and a base M5 MacBook Pro (16 GB each). 50 to 65 fps at 1080p with DXMT. Updates 0.2.113 through 0.2.117 applied through the client's own updater with the replacement `robocopy`.
 
-Not verified: online matches with other players, exclusive fullscreen, Bluetooth controllers, long sessions. The freeze has not recurred in more than a dozen sessions since the gate was added; before, it appeared in roughly every second or third.
+Not verified: online matches with other players, exclusive fullscreen, Bluetooth controllers, long sessions. In tutorials and solo modes the freeze has not recurred in more than a dozen sessions since the gate was added; before, it appeared in roughly every second or third. It still happens in sessions that use the Practice Range (section 2).

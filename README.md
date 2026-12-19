@@ -12,7 +12,7 @@ Unofficial and AI-assisted. I'm not on the Modded Evolve team. Nothing in the ga
 
 ## Tested
 
-CrossOver 26.3.0, Modded Evolve client 0.2.114, game Patch-1.3-Hotfix-12, signed in online, solo modes, borderless window, DXMT, game on an external NVMe SSD over USB. Frame rates are the game's own 30-second averages with the game in front.
+CrossOver 26.3.0, Modded Evolve client 0.2.114 to 0.2.117, game Patch-1.3-Hotfix-12 to Hotfix-14, signed in online, solo modes, borderless window, DXMT, game on an external NVMe SSD over USB. Frame rates are the game's own 30-second averages with the game in front.
 
 | Mac | Resolution | Frame rate |
 | --- | --- | --- |
@@ -76,7 +76,7 @@ If something goes wrong, those two files and `drgate.log` are what to attach to 
 
 ## Limits
 
-- The freeze has not come back in more than a dozen sessions on two Macs since the fix for it, where before it showed up in roughly every second or third. That is encouraging, not proof.
+- The freeze is not gone. In tutorials and solo modes it has not come back in more than a dozen sessions, where before it showed up in roughly every second or third. It does still happen: nine times in one night, each time in a session that had loaded the Practice Range (while it loaded, on a restart, during play, once in the team lobby afterwards). Other modes have not frozen so far, which is not proof that they can't. The cause is not found yet.
 - One crash is unexplained. Three times in about fifteen sessions the game crashed in a tutorial level, failing to read one of its own variables (`c0000005 @ Evolve.exe+0x2eb700` or `+0x26d700`). I could not make it happen on purpose.
 - Exclusive fullscreen with app switching is not retested; borderless window is what was used.
 - 2560x1440 on a base M4 is borderline.

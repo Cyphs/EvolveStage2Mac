@@ -30,7 +30,7 @@ int main(int argc, char **argv) {
         for (int j = 0; j < nl; j++) { int seen = 0; for (int i = 0; i < nd; i++) if (done[i] == live[j]) seen = 1; if (seen || nd >= 64) continue;
             Sleep(delay); int ok = inject(live[j], dll); L("%s pid=%lu inject=%s", exe, live[j], ok ? "ok" : "FAILED"); done[nd++] = live[j]; }
         if (life && sn != INVALID_HANDLE_VALUE) { DWORD now = GetTickCount(); if (life_now) life_seen = 1;
-            if (life_now || nl) gone = 0; else { if (!gone) gone = now | 1;
+            if (life_now || nl) gone = 0; else { if (!gone) gone = now ? now : 1;   /* never later than now: the difference below is unsigned */
                 if (life_seen ? now - gone > 180000 : now - t0 > 300000) { L("%s is no longer running: stopped watching for %s", life, exe); return 0; } } }
         Sleep(250); }
 }
