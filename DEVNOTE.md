@@ -12,9 +12,9 @@ Tickets sent from the test machine:
 - TICKET-A3S8DD (`c0000005 @ Evolve.exe+0xe07800`): seven minutes into the Practice Range, as the game lost focus. Same family as the next three, I assume.
 - TICKET-5HFKG3, TICKET-RNT6E5 (both `c0000005 @ Evolve.exe+0x2eb700`) and TICKET-GAQZX6 (`c0000005 @ Evolve.exe+0x26d700`): unexplained. The first two happened two seconds into a tutorial level (hunter tutorial as Markov; monster tutorial as Goliath, loaded right after quitting the hunter one), the third nine minutes into the monster tutorial when using an ability. In the two dumps I kept, a read of the image's `.data` section faulted, both times on the same page: a worker thread reading `0x1428d707c` at `Evolve.exe+0x2eb787`, and the main thread reading `0x1428d7018` at `Evolve.exe+0x26d782`. A plain read of `.data` should not fault, so something makes that page unreadable for a moment or the fault is spurious; the shim does not touch that page. The first was on an older build and I blamed stale copied code; the second was on the current build, which drops its copies on every rewrite, so that explanation no longer holds. The same sequences did not crash when repeated. If you see this signature from Windows players it is not the shim; if you never do, it probably is.
 
-## 1. The game closes itself at the main menu
+## 1. The game closes itself during startup
 
-1. About 8 s after the main menu loads, the main thread of `Evolve.exe` calls `SetThreadContext` on itself with
+1. During startup, before the main menu is shown, the main thread of `Evolve.exe` calls `SetThreadContext` on itself with
    `Dr0=0x141a082fc Dr1=0x14187ae7c Dr2=0x1410f0f58 Dr3=0x1416935ac Dr7=0x155` (four execute breakpoints).
    Call chain: `Evolve.exe+0x10f0076 <- +0x10f0aee <- +0x6048`.
 2. Wine logs `Setting debug registers is not supported under Rosetta, faking success`. The registers read back as 0 and never fire.

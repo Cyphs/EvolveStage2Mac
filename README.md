@@ -4,7 +4,7 @@ Keeps **Modded Evolve (Stage 2)** running under **CrossOver on Apple Silicon Mac
 
 Without it, three things go wrong on a Mac:
 
-- The game reaches the main menu and closes itself about 15 seconds later (`[Error] Runaway thread` in `Game.log`).
+- The game closes itself while starting up, before the main menu shows (`[Error] Runaway thread` in `Game.log`).
 - Once that is dealt with, the picture can freeze while the music keeps playing, most often when leaving a level or switching apps.
 - The client's **Install update** button offers the same update again every time.
 
@@ -35,7 +35,7 @@ Hotfix-12 brought the mod's own fps fix; rows marked Hotfix-11 were measured bef
 4. In CrossOver, select the bottle, click **Run Command**, enter `C:\drshim\PlayEvolve.bat`, tick **Save command as a launcher**, and run it.
 5. The Modded Evolve client opens. Use it like normal.
 
-Start the game from that launcher every time. Started any other way, the files aren't loaded and the game closes at the menu again.
+Start the game from that launcher every time. Started any other way, the files aren't loaded and the game closes during startup again.
 
 `install.sh` copies `bin/` to `C:\drshim` in the bottle and replaces the bottle's `robocopy.exe`, which in CrossOver is a stub that copies nothing (the cause of the update loop). If CrossOver or your bottles are somewhere unusual, set `CROSSOVER_APP` or `CX_BOTTLE_PATH` first.
 
