@@ -61,8 +61,23 @@ A fallback to `xcopy /E /Y` or a copy done by the client itself when `robocopy` 
 
 PlayStation controllers work once CrossOver is told to present them as XInput devices, but the game then shows Xbox button prompts. A prompt-style option in the client would cover that for Mac and Windows players alike.
 
+## Two observations
+
+- The game's own perf line reports about 9.5 ms per tick for the mod's Lua, nearly all of it `FreeCamTick` (`ourLua=9.6ms/tick ... parts=FreeCamTick:9.2/...`), on every graphics backend. I don't know whether that is normal on Windows or a side effect of running under Wine with the shim.
+- Graphics backends on a base M4, same level at 1920x1200: DXMT 45 to 61 fps, D3DMetal 49 to 58, DXVK 34 to 44 with heavy stutter.
+
+## Tests in this repo
+
+```
+drtest2.exe out.txt               0 breakpoint hits under Rosetta
+drtest2.exe out.txt drshim.dll    1 hit, same as Windows
+drtest3.exe out.txt drshim.dll    breakpoints across calls, rewritten code and re-protected pages: PASS
+tstress.exe <tid> <seconds> 5               suspends that thread about 150 times a second from another process
+tstress.exe <tid> <seconds> 5 drgate.dll    the same, through the gate
+```
+
 ## What is verified and what is not
 
-Verified: signed in online, solo modes, sessions up to 20 minutes, a 10-minute match played to the end, level loads and exits, on an M4 Mac mini and an M5 MacBook Pro. 50 to 65 fps at 1080p with DXMT. Update 0.2.113 to 0.2.114 applied through the client's own updater with the replacement `robocopy`.
+Verified: signed in online, solo modes, sessions up to 20 minutes, a 10-minute match played to the end, level loads and exits, on a base M4 Mac mini and a base M5 MacBook Pro (16 GB each). 50 to 65 fps at 1080p with DXMT. Update 0.2.113 to 0.2.114 applied through the client's own updater with the replacement `robocopy`.
 
-Not verified: online matches with other players, exclusive fullscreen, gamepads, long sessions. The freeze has not recurred in six sessions since the gate was added; before, it appeared in roughly every second or third.
+Not verified: online matches with other players, exclusive fullscreen, Bluetooth controllers, long sessions. The freeze has not recurred in nine sessions since the gate was added; before, it appeared in roughly every second or third.
