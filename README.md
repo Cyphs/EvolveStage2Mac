@@ -62,6 +62,7 @@ No new line in `drwatch.log`, or `inject=FAILED`, means it didn't load.
 - The main thread takes around 18,000 extra exceptions a second. The menu held 60 fps; heavier scenes are unknown.
 - A few times a session a step doesn't finish within 200 ms and gets recovered (`WATCHDOG` in `drshim.log`). A breakpoint can be missed in that window. Cause unknown.
 - Only relevant to Wine on Rosetta. Windows doesn't need it, and Linux has working debug registers.
+- macOS 28 and later: this depends on Rosetta 2, which is what CrossOver uses to run the game on Apple Silicon today. Apple has said Rosetta will be cut back after macOS 27, with a subset kept for older Intel games. If CrossOver keeps using Rosetta, this is still needed. If it moves to a different translator, this may stop being needed or may need changes. Untested either way.
 
 ## Technical background
 
