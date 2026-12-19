@@ -12,15 +12,15 @@ Unofficial and AI-assisted. I'm not on the Modded Evolve team. Nothing in the ga
 
 ## Tested
 
-CrossOver 26.3.0, Modded Evolve client 0.2.114, signed in online, solo modes, borderless window, DXMT, game on an external NVMe SSD over USB. Frame rates are the game's own 30-second averages with the game in front.
+CrossOver 26.3.0, Modded Evolve client 0.2.114, game Patch-1.3-Hotfix-12, signed in online, solo modes, borderless window, DXMT, game on an external NVMe SSD over USB. Frame rates are the game's own 30-second averages with the game in front.
 
 | Mac | Resolution | Frame rate |
 | --- | --- | --- |
-| M4 Mac mini (base model, 16 GB), macOS 27.0 | 1920x1080 | 51 to 65 fps |
-| M4 Mac mini (base model, 16 GB), macOS 27.0 | 2560x1440 | 50 to 61 fps in one run, 36 to 41 in another |
-| M5 MacBook Pro (base model, 16 GB), macOS 27.0.1 | 1920x1200 | 55 fps (one short session) |
+| M4 Mac mini (base model, 16 GB), macOS 27.0 | 1920x1080 | 58 to 60 fps most of the time (60 is the game's cap), dips to 46 |
+| M4 Mac mini (base model, 16 GB), macOS 27.0 | 2560x1440 | 50 to 61 fps in one run, 36 to 41 in another (on Hotfix-11) |
+| M5 MacBook Pro (base model, 16 GB), macOS 27.0.1 | 1920x1200 | 55 fps (one short session, on Hotfix-11) |
 
-Longest session 20 minutes; a 10-minute match was played to the end. Online matches against other players are not tested. The game drops to about 30 fps whenever it is not the front window; that is the game, not this.
+Hotfix-12 brought the mod's own fps fix; rows marked Hotfix-11 were measured before it and should now be better. Longest session 20 minutes; a 10-minute match was played to the end. Online matches against other players are not tested. The game drops to about 30 fps whenever it is not the front window; that is the game, not this.
 
 ## Install
 
@@ -45,7 +45,7 @@ To uninstall, delete the `drshim` folder and the launcher. The original `robocop
 
 Windows 10 64-bit bottle, Graphics **DXMT**, MSync on, DLSS off, High Resolution Mode off.
 
-Graphics backends compared on the base M4 Mac mini, same level, 1920x1200, about three minutes each:
+Graphics backends compared on the base M4 Mac mini, same level, 1920x1200, about three minutes each (on Hotfix-11):
 
 | Backend | Average fps | Slowest 1% of frames | |
 | --- | --- | --- | --- |
@@ -76,8 +76,8 @@ If something goes wrong, those two files and `drgate.log` are what to attach to 
 
 ## Limits
 
-- The freeze has not come back in nine sessions on two Macs since the fix for it, where before it showed up in roughly every second or third. That is encouraging, not proof.
-- One crash is unexplained. Twice the game crashed two seconds into a tutorial level (`c0000005 @ Evolve.exe+0x2eb700`). The same levels load fine most of the time and I could not make it happen on purpose.
+- The freeze has not come back in more than a dozen sessions on two Macs since the fix for it, where before it showed up in roughly every second or third. That is encouraging, not proof.
+- One crash is unexplained. Three times in about fifteen sessions the game crashed in a tutorial level, failing to read one of its own variables (`c0000005 @ Evolve.exe+0x2eb700` or `+0x26d700`). I could not make it happen on purpose.
 - Exclusive fullscreen with app switching is not retested; borderless window is what was used.
 - 2560x1440 on a base M4 is borderline.
 - This depends on Rosetta 2. Apple has said Rosetta will be cut back after macOS 27, so macOS 28 may change things. Untested.

@@ -2,12 +2,12 @@
 
 Three things stop Stage 2 from being playable under CrossOver on Apple Silicon. Each has a cause that was reproduced and a workaround in this repo; each would be simpler to deal with on your side.
 
-Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 and 27.0.1, M4 and M5, client 0.2.113 and 0.2.114, Patch-1.3-Hotfix-11.
+Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 and 27.0.1, M4 and M5, client 0.2.113 and 0.2.114, Patch-1.3-Hotfix-11 and Hotfix-12 (the executable is the same in both).
 
 Tickets sent from the test machine:
 
 - TICKET-24WGCV (`80000004 @ Evolve.exe+0x3b9c000`): caused by an experimental build of the shim that let one of its own single-step exceptions reach the game. Not yours. Sorry for the noise.
-- TICKET-5HFKG3 and TICKET-RNT6E5 (both `c0000005 @ Evolve.exe+0x2eb700`): unexplained. Both happened two seconds into a tutorial level (hunter tutorial as Markov; monster tutorial as Goliath, loaded right after quitting the hunter one). A worker thread faulted reading `0x1428d707c`, which is in the image's `.data` section, at `Evolve.exe+0x2eb787`. The first was on an older build and I blamed stale copied code; the second was on the current build, which drops its copies on every rewrite, so that explanation no longer holds. The same sequence did not crash when repeated three times. If you see this signature from Windows players it is not the shim; if you never do, it probably is.
+- TICKET-5HFKG3, TICKET-RNT6E5 (both `c0000005 @ Evolve.exe+0x2eb700`) and TICKET-GAQZX6 (`c0000005 @ Evolve.exe+0x26d700`): unexplained. The first two happened two seconds into a tutorial level (hunter tutorial as Markov; monster tutorial as Goliath, loaded right after quitting the hunter one), the third nine minutes into the monster tutorial when using an ability. In the two dumps I kept, a read of the image's `.data` section faulted, both times on the same page: a worker thread reading `0x1428d707c` at `Evolve.exe+0x2eb787`, and the main thread reading `0x1428d7018` at `Evolve.exe+0x26d782`. A plain read of `.data` should not fault, so something makes that page unreadable for a moment or the fault is spurious; the shim does not touch that page. The first was on an older build and I blamed stale copied code; the second was on the current build, which drops its copies on every rewrite, so that explanation no longer holds. The same sequences did not crash when repeated. If you see this signature from Windows players it is not the shim; if you never do, it probably is.
 
 ## 1. The game closes itself at the main menu
 
@@ -63,8 +63,8 @@ PlayStation controllers work once CrossOver is told to present them as XInput de
 
 ## Two observations
 
-- The game's own perf line reports about 9.5 ms per tick for the mod's Lua, nearly all of it `FreeCamTick` (`ourLua=9.6ms/tick ... parts=FreeCamTick:9.2/...`), on every graphics backend. I don't know whether that is normal on Windows or a side effect of running under Wine with the shim.
-- Graphics backends on a base M4, same level at 1920x1200: DXMT 45 to 61 fps, D3DMetal 49 to 58, DXVK 34 to 44 with heavy stutter.
+- On Hotfix-11 the game's own perf line reported about 9.5 ms per tick for the mod's Lua, nearly all of it `FreeCamTick`. Hotfix-12 fixed that: 0.27 ms per tick, and the monster tutorial went from 55 to 56 fps to sitting on the 60 fps cap in most windows on a base M4 at 1080p.
+- Graphics backends on a base M4, same level at 1920x1200, on Hotfix-11: DXMT 45 to 61 fps, D3DMetal 49 to 58, DXVK 34 to 44 with heavy stutter.
 
 ## Tests in this repo
 
@@ -80,4 +80,4 @@ tstress.exe <tid> <seconds> 5 drgate.dll    the same, through the gate
 
 Verified: signed in online, solo modes, sessions up to 20 minutes, a 10-minute match played to the end, level loads and exits, on a base M4 Mac mini and a base M5 MacBook Pro (16 GB each). 50 to 65 fps at 1080p with DXMT. Update 0.2.113 to 0.2.114 applied through the client's own updater with the replacement `robocopy`.
 
-Not verified: online matches with other players, exclusive fullscreen, Bluetooth controllers, long sessions. The freeze has not recurred in nine sessions since the gate was added; before, it appeared in roughly every second or third.
+Not verified: online matches with other players, exclusive fullscreen, Bluetooth controllers, long sessions. The freeze has not recurred in more than a dozen sessions since the gate was added; before, it appeared in roughly every second or third.
