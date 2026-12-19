@@ -72,10 +72,6 @@ What I can't tell is why that read fails, or whether your range code (the crash 
 
 A fallback to `xcopy /E /Y` or a copy done by the client itself when `robocopy` fails would fix it for every Wine user. The workaround here is a small real `robocopy.exe` placed in the bottle (`src/robocopy.c`).
 
-## A request, not a bug
-
-PlayStation controllers work once CrossOver is told to present them as XInput devices, but the game then shows Xbox button prompts. A prompt-style option in the client would cover that for Mac and Windows players alike.
-
 ## Two observations
 
 - On Hotfix-11 the game's own perf line reported about 9.5 ms per tick for the mod's Lua, nearly all of it `FreeCamTick`. Hotfix-12 fixed that: 0.27 ms per tick, and the monster tutorial went from 55 to 56 fps to sitting on the 60 fps cap in most windows on a base M4 at 1080p.
