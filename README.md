@@ -16,7 +16,7 @@ CrossOver 26.3.0, Modded Evolve client 0.2.114 to 0.2.117, game Patch-1.3-Hotfix
 
 | Mac | Resolution | Frame rate |
 | --- | --- | --- |
-| M4 Mac mini (base model, 16 GB), macOS 27.0 | 1920x1080 | 58 to 60 fps most of the time (60 is the game's cap), dips to 46 |
+| M4 Mac mini (base model, 16 GB), macOS 27.0 | 1920x1080 | 58 to 60 fps most of the time (capped at 60 in the game's video settings; not tried uncapped), dips to 46 |
 | M4 Mac mini (base model, 16 GB), macOS 27.0 | 2560x1440 | 50 to 61 fps in one run, 36 to 41 in another (on Hotfix-11) |
 | M5 MacBook Pro (base model, 16 GB), macOS 27.0.1 | 1920x1200 | 55 fps (one short session, on Hotfix-11) |
 
