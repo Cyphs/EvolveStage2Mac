@@ -69,6 +69,14 @@ This copies the client, the game and your account out of the bottle, and it work
 
 If you saved your private ID (client, friends panel, **Reveal / Copy / Save**), you can skip the copy: do a new install and use **Recover Account**.
 
+## Other Wine setups
+
+For Heroic Games Launcher, Wine set up by hand and so on. In the Wine prefix:
+
+1. Copy `bin/` to `C:\drshim`.
+2. Copy `bin/robocopy.exe` over `windows\system32\robocopy.exe`, and add `robocopy.exe` as `native,builtin` under `HKCU\Software\Wine\DllOverrides`.
+3. Start the client with `C:\drshim\PlayEvolve.bat` every time.
+
 ## CrossOver settings
 
 Windows 10 64-bit bottle, Graphics **DXMT**, MSync on, DLSS off, High Resolution Mode off.
