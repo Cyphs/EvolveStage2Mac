@@ -2,7 +2,7 @@
 // usage: drwatch.exe [exe-name] [dll-path] [delay-ms] [lifetime-exe]
 //   defaults: Evolve.exe, drshim.dll next to drwatch.exe, 3000 ms after the process appears.
 //   lifetime-exe: drwatch exits once that program has been seen and then neither it nor the watched program has run
-//   for 20 seconds, or if it never shows up within 5 minutes. A running cmd.exe or robocopy.exe counts as still busy:
+//   for 5 seconds, or if it never shows up within 5 minutes. A running cmd.exe or robocopy.exe counts as still busy:
 //   that is the client restarting itself after an update.
 // One instance per watched program; log is drwatch.log next to drwatch.exe.
 #include <windows.h>
@@ -32,6 +32,6 @@ int main(int argc, char **argv) {
             Sleep(delay); int ok = inject(live[j], dll); L("%s pid=%lu inject=%s", exe, live[j], ok ? "ok" : "FAILED"); done[nd++] = live[j]; }
         if (life && sn != INVALID_HANDLE_VALUE) { DWORD now = GetTickCount(); if (life_now) life_seen = 1;
             if (life_now || nl || busy) gone = 0; else { if (!gone) gone = now ? now : 1;   /* never later than now: the difference below is unsigned */
-                if (life_seen ? now - gone > 20000 : now - t0 > 300000) { L("%s is no longer running: stopped watching for %s", life, exe); return 0; } } }
+                if (life_seen ? now - gone > 5000 : now - t0 > 300000) { L("%s is no longer running: stopped watching for %s", life, exe); return 0; } } }
         Sleep(250); }
 }

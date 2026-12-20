@@ -37,6 +37,8 @@ Hotfix-12 brought the mod's own fps fix; rows marked Hotfix-11 were measured bef
 
 Start the game from that launcher every time. Started any other way, the files aren't loaded and the game closes during startup again.
 
+If macOS asks whether the launcher may run in the background, choose **Allow**; with **Don't Allow** the client hangs when it starts.
+
 `install.sh` copies `bin/` to `C:\drshim` in the bottle and replaces the bottle's `robocopy.exe`, which in CrossOver is a stub that copies nothing (the cause of the update loop). If CrossOver or your bottles are somewhere unusual, set `CROSSOVER_APP` or `CX_BOTTLE_PATH` first.
 
 To uninstall, delete the `drshim` folder and the launcher. The original `robocopy.exe` is kept as `drshim\robocopy.wine-stub.exe` if you want to put it back in `windows\system32` first.
