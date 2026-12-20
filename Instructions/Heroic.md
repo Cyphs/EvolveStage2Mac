@@ -1,6 +1,6 @@
 # Heroic Games Launcher
 
-Everything comes from Heroic's own Wine Manager. The Modded Evolve setup only runs on Heroic's Wine-Crossover, and the client and game only run on its Wine-Staging, so you install with one and play with the other.
+Everything comes from Heroic's own Wine Manager. The Modded Evolve setup crashes on Heroic's Wine-Staging, and the client doesn't open on its Wine-Crossover, so you install with one and play with the other.
 
 Checked up to the game's main menu. A match and online play have not been run this way yet.
 
