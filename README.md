@@ -1,6 +1,6 @@
 # evolve-mac-drshim
 
-Keeps **Modded Evolve (Stage 2)** running on **Apple Silicon Macs**, under CrossOver, the free Sikarugir, Heroic Games Launcher or Wine set up by hand.
+Keeps **Modded Evolve (Stage 2)** running on **Apple Silicon Macs**, under CrossOver, the free Sikarugir, GameHub, Heroic Games Launcher or Wine set up by hand.
 
 Fixes:
 
@@ -16,10 +16,11 @@ Pick the one you use:
 
 - [CrossOver](Instructions/CrossOver.md)
 - [Sikarugir](Instructions/Sikarugir.md), a free alternative to CrossOver
+- [GameHub](Instructions/GameHub.md)
 - [Heroic Games Launcher](Instructions/Heroic.md)
 - [Wine set up by hand](Instructions/Wine.md)
 
-Then start the client with `C:\drshim\PlayEvolve.bat` every time. Started any other way, the files aren't loaded and the game closes during startup again.
+Then start the client with `C:\drshim\PlayEvolve.bat` every time (in GameHub, its Play button). Started any other way, the files aren't loaded and the game closes during startup again.
 
 Checking it loaded, PlayStation controllers and uninstalling: [Troubleshooting](Instructions/Troubleshooting.md).
 
@@ -30,7 +31,7 @@ Checking it loaded, PlayStation controllers and uninstalling: [Troubleshooting](
 
 ## Tested
 
-Base M4 Mac mini and M5 MacBook Pro (16 GB), macOS 27, CrossOver 26.3 and Sikarugir. On the Mac mini at 1920x1080 with DXMT and medium settings it holds about 58 to 60 fps with the game capped at 60. Heroic and Wine set up by hand were only checked up to the main menu.
+Base M4 Mac mini and M5 MacBook Pro (16 GB), macOS 27, CrossOver 26.3 and Sikarugir. On the Mac mini at 1920x1080 with DXMT and medium settings it holds about 58 to 60 fps with the game capped at 60. GameHub 0.8.613 was checked with one match on the Mac mini. Heroic and Wine set up by hand were only checked up to the main menu.
 
 ## More
 

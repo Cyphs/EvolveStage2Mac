@@ -7,6 +7,7 @@ x86_64-w64-mingw32-gcc -O2 -s -shared -o bin/drshim.dll src/drshim.c
 x86_64-w64-mingw32-gcc -O2 -s -shared -o bin/drgate.dll src/drgate.c
 x86_64-w64-mingw32-gcc -O2 -s -mwindows -o bin/drwatch.exe src/drwatch.c
 x86_64-w64-mingw32-gcc -O2 -s -municode -o bin/robocopy.exe src/robocopy.c
+x86_64-w64-mingw32-gcc -O2 -s -mwindows -municode -o bin/PlayEvolve.exe src/playevolve.c
 # tests (not installed)
 x86_64-w64-mingw32-gcc -O2 -s -o tests/drtest2.exe src/drtest2.c
 x86_64-w64-mingw32-gcc -O2 -s -o tests/drtest3.exe src/drtest3.c
