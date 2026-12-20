@@ -23,3 +23,5 @@ and open the wrapper app to play. If the wrapper doesn't open again right after 
 This copies the client, the game and your account out of the bottle, and it works even if CrossOver itself no longer starts. Play by opening `Play Modded Evolve.command`, which the script puts next to the wrapper. Opening the wrapper app directly will ask you to recover the account.
 
 If you saved your private ID (client, friends panel, **Reveal / Copy / Save**), you can skip the copy: do a new install and use **Recover Account**.
+
+Not tried yet: Sikarugir's own [DXVK](https://github.com/Sikarugir-App/dxvk) in place of the default DXMT.
