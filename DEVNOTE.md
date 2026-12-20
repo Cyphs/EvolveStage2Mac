@@ -85,6 +85,7 @@ Tried on 2026-12-20 with client 0.2.113 on macOS 27 under Rosetta, offline, up t
 - These builds refuse `NtSetContextThread` and `NtContinue` when the context carries debug registers (`Setting debug registers is not supported under Rosetta`); CrossOver's Wine accepts and ignores them. So after the game's handler accepted an emulated breakpoint the thread could not resume, and the game exited with `0x80000004`. `drshim.dll` v11 asks once at start-up and, on a Wine that refuses, takes the flag off before Wine sees a context. Its log says which case it found.
 - Wine-Crossover 23.7.1 (Wine 8.0.1, Heroic): the setup works; the client fails with a .NET `CryptographicException` and an access violation. A prefix installed with it runs under Wine Staging after `wineboot -u`.
 - Game Porting Toolkit 3.0-3 (Wine 7.7, Heroic and Gcenx): the setup works; the client hangs at start-up with a stack overflow and no window.
+- The setup is a 32-bit Inno Setup 6.7 program; on Wine 11 it stops with `Exception frame is not in stack limits` (Staging 11.6, 11.13 and 11.23, stable 11.0). `install-prefix.sh` can unpack it instead with `tools/innoextract.exe`; the result is the same files minus the uninstaller, and the client and game run from them.
 - Stock Wine reports a made-up old graphics card and CryEngine shows "Unsupported video card detected". `install-prefix.sh` sets `VideoPciVendorID` and `VideoPciDeviceID` under `HKCU\Software\Wine\Direct3D` to stop that.
 
 ## Tests in this repo

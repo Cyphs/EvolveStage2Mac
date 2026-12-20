@@ -33,3 +33,14 @@ The first line waits until the first Wine has fully closed. Start the client wit
 ```
 "$WINE" cmd /c 'C:\drshim\PlayEvolve.bat'
 ```
+
+## With one Wine build
+
+`install-prefix.sh` can unpack the setup itself, so Wine-Crossover isn't needed. A client update hasn't been through this way yet.
+
+```
+export WINEPREFIX="$HOME/evolve-prefix"
+WINE="/path/to/Wine Staging.app/Contents/Resources/wine/bin/wine"
+./install-prefix.sh "$WINEPREFIX" "$WINE" "/path/to/dxvk/x64" "/path/to/Modded Evolve setup file.exe"
+"$WINE" cmd /c 'C:\drshim\PlayEvolve.bat'
+```

@@ -1,8 +1,9 @@
 #!/bin/sh
-# Puts the files from bin/ into any Wine prefix that already has Modded Evolve installed
-# (for Wine setups other than CrossOver and Sikarugir).
-#   ./install-prefix.sh "/path/to/prefix" ["/path/to/wine"] ["/path/to/dxvk/x64"]
-# The prefix is the folder that holds drive_c. What it does:
+# Puts the files from bin/ into a Wine prefix (for Wine setups other than CrossOver and Sikarugir).
+#   ./install-prefix.sh "/path/to/prefix" ["/path/to/wine"] ["/path/to/dxvk/x64"] ["/path/to/Modded Evolve setup.exe"]
+# The prefix is the folder that holds drive_c. The other arguments can come in any order. What it does:
+#   - with a setup file given: creates the prefix if it is missing and unpacks the client into it with
+#     tools/innoextract.exe, without running the setup (stock Wine 11 cannot run it)
 #   - copies bin/* to C:\drshim in the prefix
 #   - replaces the prefix's robocopy.exe (a stub in Wine that copies nothing, which makes the client's
 #     "Install update" loop for ever) with a working one, keeps the stub as robocopy.wine-stub.exe, and tells the
@@ -12,10 +13,46 @@
 #   - with a DXVK folder given: copies its d3d11.dll and d3d10core.dll into the prefix and tells the prefix to use them
 # The settings need wine: the one given, else one found in PATH or in Heroic's tools.
 set -e
-PREFIX="$1"; WINE="$2"; DXVK="$3"
-[ -n "$PREFIX" ] || { echo "usage: $0 \"/path/to/prefix\" [\"/path/to/wine\"] [\"/path/to/dxvk/x64\"]"; exit 1; }
+PREFIX="$1"
+[ -n "$PREFIX" ] || { echo "usage: $0 \"/path/to/prefix\" [\"/path/to/wine\"] [\"/path/to/dxvk/x64\"] [\"/path/to/setup.exe\"]"; exit 1; }
+shift
+WINE=""; DXVK=""; SETUP=""
+for a in "$@"; do
+  case "$a" in
+    "") ;;
+    *.exe|*.EXE) SETUP="$a" ;;
+    *) if [ -d "$a" ]; then DXVK="$a"; else WINE="$a"; fi ;;
+  esac
+done
 HERE="$(cd "$(dirname "$0")" && pwd)"
 C="$PREFIX/drive_c"
+H="$HOME/Library/Application Support/heroic/tools/wine"
+[ -n "$WINE" ] || WINE="$(command -v wine || true)"
+[ -n "$WINE" ] || { [ -x "$H/Wine-Staging-macOS-latest/Contents/Resources/wine/bin/wine" ] && WINE="$H/Wine-Staging-macOS-latest/Contents/Resources/wine/bin/wine"; } || true
+[ -n "$WINE" ] || WINE="$(find "$H" -type f \( -name wine -o -name wine64 \) -path '*/bin/*' 2>/dev/null | head -1)"
+run() { WINEPREFIX="$PREFIX" WINEDEBUG=-all "$WINE" "$@"; }
+if [ -n "$SETUP" ]; then
+  [ -f "$SETUP" ] || { echo "No setup file at $SETUP"; exit 1; }
+  [ -n "$WINE" ] && [ -x "$WINE" ] || { echo "Unpacking the setup needs wine. Give the path to your wine as well."; exit 1; }
+  if [ ! -d "$C/windows/system32" ]; then
+    echo "Creating the prefix with $WINE"
+    mkdir -p "$PREFIX"; run wineboot -i >/dev/null 2>&1; WINEPREFIX="$PREFIX" "$(dirname "$WINE")/wineserver" -w >/dev/null 2>&1 || true
+  fi
+  APP="$(run cmd /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r' | sed -e 's/^[Cc]://' -e 's,\\,/,g')"
+  [ -n "$APP" ] && [ -d "$C$APP" ] || { echo "Could not find the prefix's AppData folder"; exit 1; }
+  DEST="$C$APP/Programs/Modded Evolve"
+  if [ -e "$DEST/ModdedEvolveLauncher.exe" ]; then
+    echo "The client is already in the prefix, not unpacking"
+  else
+    T="$C/drshim-unpack"
+    mkdir -p "$T"; cp "$HERE/tools/innoextract.exe" "$T/"; cp "$SETUP" "$T/setup.exe"
+    run 'C:\drshim-unpack\innoextract.exe' -s -d 'C:\drshim-unpack\out' 'C:\drshim-unpack\setup.exe' || true
+    [ -f "$T/out/app/ModdedEvolveLauncher.exe" ] || { echo "Could not unpack this setup. Install the client the other way (see Instructions)."; exit 1; }
+    mkdir -p "$C$APP/Programs"; mv "$T/out/app" "$DEST"
+    echo "Unpacked the client into $DEST"
+    echo "You can delete $T"
+  fi
+fi
 [ -d "$C/windows/system32" ] || { echo "No Wine prefix at $PREFIX (it should hold drive_c)"; exit 1; }
 mkdir -p "$C/drshim"
 cp "$HERE"/bin/* "$C/drshim/"
@@ -25,14 +62,12 @@ if [ -f "$SYS/robocopy.exe" ] && ! cmp -s "$SYS/robocopy.exe" "$HERE/bin/robocop
 fi
 cp "$HERE/bin/robocopy.exe" "$SYS/robocopy.exe"
 echo "Installed into $C/drshim"
-[ -n "$WINE" ] || WINE="$(command -v wine || true)"
-[ -n "$WINE" ] || WINE="$(find "$HOME/Library/Application Support/heroic/tools/wine" -type f \( -name wine -o -name wine64 \) -path '*/bin/*' 2>/dev/null | head -1)"
 if [ -n "$DXVK" ]; then
   [ -f "$DXVK/d3d11.dll" ] || { echo "No d3d11.dll in $DXVK (give the x64 folder of DXVK)"; exit 1; }
   cp "$DXVK/d3d11.dll" "$DXVK/d3d10core.dll" "$SYS/"
   echo "Copied DXVK into the prefix"
 fi
-reg() { WINEPREFIX="$PREFIX" WINEDEBUG=-all "$WINE" reg add "$@" /f >/dev/null 2>&1; }
+reg() { run reg add "$@" /f >/dev/null 2>&1; }
 if [ -n "$WINE" ] && [ -x "$WINE" ] && reg 'HKCU\Software\Wine\DllOverrides' /v robocopy.exe /t REG_SZ /d native,builtin; then
   reg 'HKCU\Software\Wine\Direct3D' /v VideoPciVendorID /t REG_DWORD /d 0x1002
   reg 'HKCU\Software\Wine\Direct3D' /v VideoPciDeviceID /t REG_DWORD /d 0x67df
@@ -42,6 +77,6 @@ if [ -n "$WINE" ] && [ -x "$WINE" ] && reg 'HKCU\Software\Wine\DllOverrides' /v 
   fi
   echo "Settings written using $WINE"
 else
-  echo "Could not write the settings. Give the path to your wine as the second argument and run this again."
+  echo "Could not write the settings. Give the path to your wine as well and run this again."
 fi
 echo "Next: start the client with C:\\drshim\\PlayEvolve.bat every time."

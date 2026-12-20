@@ -1,0 +1,28 @@
+diff --git a/src/cli/extract.cpp b/src/cli/extract.cpp
+index ccff1bb..df42f04 100644
+--- a/src/cli/extract.cpp
++++ b/src/cli/extract.cpp
+@@ -252,7 +252,7 @@ public:
+ 			diff -= std::min(diff, max);
+ 		}
+ 		
+-		while(!stream_.eof()) {
++		while(stream_.good()) {
+ 			char buffer[8192];
+ 			std::streamsize n = stream_.read(buffer, sizeof(buffer)).gcount();
+ 			checksum_.update(buffer, size_t(n));
+diff --git a/src/setup/file.cpp b/src/setup/file.cpp
+index afb5c56..b4d4d5e 100644
+--- a/src/setup/file.cpp
++++ b/src/setup/file.cpp
+@@ -122,8 +122,9 @@ void file_entry::load(std::istream & is, const info & i) {
+ 		is >> util::encoded_string(archive_password, i.codepage, i.header.lead_bytes);
+ 		is >> util::ansi_string(issig_allowed_keys);
+ 		is.read(checksum.sha256, std::streamsize(sizeof(checksum.sha256)));
+-		checksum.type = crypto::SHA256;
+ 		verification = stored_enum<stored_file_verification_type>(is).get();
++		// The digest is only meaningful when the entry asks for hash verification.
++		checksum.type = (verification == FileVerificationHash) ? crypto::SHA256 : crypto::None;
+ 	} else {
+ 		excludes.clear();
+ 		download_source.clear();
