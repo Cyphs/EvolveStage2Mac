@@ -12,12 +12,14 @@ Unofficial and AI-assisted. I'm not on the Modded Evolve team. Nothing in the ga
 
 ## Install
 
+Pick the one you use:
+
 - [CrossOver](Instructions/CrossOver.md)
 - [Sikarugir](Instructions/Sikarugir.md), a free alternative to CrossOver
 - [Heroic Games Launcher](Instructions/Heroic.md)
 - [Wine set up by hand](Instructions/Wine.md)
 
-Whichever you use, start the client with `C:\drshim\PlayEvolve.bat` every time. Started any other way, the files aren't loaded and the game closes during startup again.
+Then start the client with `C:\drshim\PlayEvolve.bat` every time. Started any other way, the files aren't loaded and the game closes during startup again.
 
 Checking it loaded, PlayStation controllers and uninstalling: [Troubleshooting](Instructions/Troubleshooting.md).
 
