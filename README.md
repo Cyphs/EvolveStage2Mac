@@ -1,6 +1,6 @@
 # evolve-mac-drshim
 
-Keeps **Modded Evolve (Stage 2)** running under **CrossOver on Apple Silicon Macs**. If you'd prefer a free alternative to CrossOver, it also works with [Sikarugir](#sikarugir-free).
+Keeps **Modded Evolve (Stage 2)** running on **Apple Silicon Macs**, under CrossOver, the free [Sikarugir](#sikarugir-free) or [another Wine setup](#other-wine-setups).
 
 Without it, three things go wrong on a Mac:
 
@@ -22,7 +22,7 @@ CrossOver 26.3.0, Modded Evolve client 0.2.114 to 0.2.117, game Patch-1.3-Hotfix
 
 Hotfix-12 brought the mod's own fps fix; rows marked Hotfix-11 were measured before it and should now be better. Longest session 20 minutes; a 10-minute match was played to the end. Two quick play matches with other players were played to the end: 42 fps on one map (Hotfix-14, MSync off), 56 fps on another (Hotfix-15, MSync on). The game drops to about 30 fps whenever it is not the front window; that is the game, not this.
 
-## Install
+## Install (CrossOver)
 
 1. Set up Modded Evolve in a CrossOver bottle the normal way.
 2. Download this repo (green **Code** button, **Download ZIP**) and unzip it.
