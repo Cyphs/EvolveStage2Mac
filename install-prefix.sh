@@ -10,6 +10,7 @@
 #     prefix to prefer it
 #   - reports an ordinary graphics card to the game, so stock Wine does not make it show
 #     "Unsupported video card detected" at every start
+#   - makes the client (not the game) draw without 3D and without DXVK; its window stays blank on stock Wine otherwise
 #   - with a DXVK folder given: copies its d3d11.dll and d3d10core.dll into the prefix and tells the prefix to use them
 # The settings need wine: the one given, else one found in PATH or in Heroic's tools.
 set -e
@@ -71,6 +72,10 @@ reg() { run reg add "$@" /f >/dev/null 2>&1; }
 if [ -n "$WINE" ] && [ -x "$WINE" ] && reg 'HKCU\Software\Wine\DllOverrides' /v robocopy.exe /t REG_SZ /d native,builtin; then
   reg 'HKCU\Software\Wine\Direct3D' /v VideoPciVendorID /t REG_DWORD /d 0x1002
   reg 'HKCU\Software\Wine\Direct3D' /v VideoPciDeviceID /t REG_DWORD /d 0x67df
+  L='HKCU\Software\Wine\AppDefaults\ModdedEvolveLauncher.exe'
+  reg "$L\Direct3D" /v renderer /t REG_SZ /d no3d
+  reg "$L\DllOverrides" /v d3d11 /t REG_SZ /d builtin
+  reg "$L\DllOverrides" /v d3d10core /t REG_SZ /d builtin
   if [ -n "$DXVK" ]; then
     reg 'HKCU\Software\Wine\DllOverrides' /v d3d11 /t REG_SZ /d native,builtin
     reg 'HKCU\Software\Wine\DllOverrides' /v d3d10core /t REG_SZ /d native,builtin

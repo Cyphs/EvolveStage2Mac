@@ -86,6 +86,7 @@ Tried on 2026-12-20 with client 0.2.113 on macOS 27 under Rosetta, offline, up t
 - Wine-Crossover 23.7.1 (Wine 8.0.1, Heroic): the setup works; the client fails with a .NET `CryptographicException` and an access violation. A prefix installed with it runs under Wine Staging after `wineboot -u`.
 - Game Porting Toolkit 3.0-3 (Wine 7.7, Heroic and Gcenx): the setup works; the client hangs at start-up with a stack overflow and no window.
 - The setup is a 32-bit Inno Setup 6.7 program; on Wine 11 it stops with `Exception frame is not in stack limits` (Staging 11.6, 11.13 and 11.23, stable 11.0). `install-prefix.sh` can unpack it instead with `tools/innoextract.exe`; the result is the same files minus the uninstaller, and the client and game run from them.
+- The client's window stays blank on Wine Staging 11.23, with DXVK and with wined3d (`GL_INVALID_FRAMEBUFFER_OPERATION` from `glClear`). With `renderer=no3d` and built-in `d3d11` and `d3d10core` set for `ModdedEvolveLauncher.exe` only, it draws. `install-prefix.sh` sets that; the game still uses DXVK. A client update (0.2.113 to 0.2.120) went through on a prefix set up this way.
 - Stock Wine reports a made-up old graphics card and CryEngine shows "Unsupported video card detected". `install-prefix.sh` sets `VideoPciVendorID` and `VideoPciDeviceID` under `HKCU\Software\Wine\Direct3D` to stop that.
 
 ## Tests in this repo

@@ -36,7 +36,7 @@ The first line waits until the first Wine has fully closed. Start the client wit
 
 ## With one Wine build
 
-`install-prefix.sh` can unpack the setup itself, so Wine-Crossover isn't needed. A client update hasn't been through this way yet.
+`install-prefix.sh` can unpack the setup itself, so Wine-Crossover isn't needed.
 
 ```
 export WINEPREFIX="$HOME/evolve-prefix"

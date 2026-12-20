@@ -20,7 +20,7 @@ Checked up to the game's main menu. A match and online play have not been run th
 
 ## With one Wine build
 
-`install-prefix.sh` can unpack the setup itself, so Wine-Crossover isn't needed. A client update hasn't been through this way yet.
+`install-prefix.sh` can unpack the setup itself, so Wine-Crossover isn't needed.
 
 1. **Wine Manager**: install **Wine-Staging-macOS-latest**.
 2. Download this repo, open Terminal in its folder and run this with the path to your setup file:
