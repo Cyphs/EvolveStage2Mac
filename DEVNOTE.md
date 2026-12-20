@@ -77,6 +77,16 @@ A fallback to `xcopy /E /Y` or a copy done by the client itself when `robocopy` 
 - On Hotfix-11 the game's own perf line reported about 9.5 ms per tick for the mod's Lua, nearly all of it `FreeCamTick`. Hotfix-12 fixed that: 0.27 ms per tick, and the monster tutorial went from 55 to 56 fps to sitting on the 60 fps cap I set in the video settings in most windows on a base M4 at 1080p.
 - Graphics backends on a base M4, same level at 1920x1200, on Hotfix-11: DXMT 45 to 61 fps, D3DMetal 49 to 58, DXVK 34 to 44 with heavy stutter.
 
+## Other Wine builds
+
+Tried on 2026-12-20 with client 0.2.113 on macOS 27 under Rosetta, offline, up to the main menu.
+
+- Wine 11.0 stable and Wine Staging 11.23 (Gcenx builds, also Heroic's Wine-Staging): the Modded Evolve setup crashes before its first window. With the client already in the prefix, the client and the game run with DXVK. DXMT cannot draw, because these builds do not export the `winemac.drv` functions it needs.
+- These builds refuse `NtSetContextThread` and `NtContinue` when the context carries debug registers (`Setting debug registers is not supported under Rosetta`); CrossOver's Wine accepts and ignores them. So after the game's handler accepted an emulated breakpoint the thread could not resume, and the game exited with `0x80000004`. `drshim.dll` v11 asks once at start-up and, on a Wine that refuses, takes the flag off before Wine sees a context. Its log says which case it found.
+- Wine-Crossover 23.7.1 (Wine 8.0.1, Heroic): the setup works; the client fails with a .NET `CryptographicException` and an access violation. A prefix installed with it runs under Wine Staging after `wineboot -u`.
+- Game Porting Toolkit 3.0-3 (Wine 7.7, Heroic and Gcenx): the setup works; the client hangs at start-up with a stack overflow and no window.
+- Stock Wine reports a made-up old graphics card and CryEngine shows "Unsupported video card detected". `install-prefix.sh` sets `VideoPciVendorID` and `VideoPciDeviceID` under `HKCU\Software\Wine\Direct3D` to stop that.
+
 ## Tests in this repo
 
 The programs are in `tests/`.

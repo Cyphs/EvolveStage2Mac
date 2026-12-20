@@ -1,27 +1,35 @@
 # Wine set up by hand
 
-For people who already run Wine from Terminal. These steps have not been run with Modded Evolve.
+For people who already run Wine from Terminal. Stock Wine can't run the Modded Evolve setup, and the older Wine that can run it can't run the client, so you install with one build and play with another.
 
-You need Rosetta (`softwareupdate --install-rosetta`) and one of these Wine builds:
+Checked up to the game's main menu. A match and online play have not been run this way yet.
 
-- **Wine with DXMT.** `Wine Staging.app` from [Gcenx/macOS_Wine_builds](https://github.com/Gcenx/macOS_Wine_builds/releases); its `wine` is at `Wine Staging.app/Contents/Resources/wine/bin/wine`. Add [DXMT](https://github.com/3Shain/dxmt/releases) as its [installation guide](https://github.com/3Shain/dxmt/wiki/DXMT-Installation-Guide-for-Geeks) describes.
-- **Game Porting Toolkit (D3DMetal).** `Game Porting Toolkit.app` from [Gcenx/game-porting-toolkit](https://github.com/Gcenx/game-porting-toolkit/releases); its `wine64` is at `Game Porting Toolkit.app/Contents/Resources/wine/bin/wine64`. D3DMetal is Apple's and comes inside it, under Apple's license.
+You need Rosetta (`softwareupdate --install-rosetta`) and three downloads:
 
-With `WINE` set to that `wine` or `wine64` and a new folder as the prefix:
+- [Wine-Crossover 23.7.1](https://github.com/Heroic-Games-Launcher/wine-crossover/releases), for the setup
+- [Wine Staging](https://github.com/Gcenx/macOS_Wine_builds/releases) 11.23 or later, for playing
+- [DXVK for macOS](https://github.com/Gcenx/DXVK-macOS/releases) (the `repack` file, not `builtin`)
 
-```sh
+DXMT and D3DMetal don't work on stock Wine; they need a Wine built from CrossOver's sources.
+
+```
 export WINEPREFIX="$HOME/evolve-prefix"
-"$WINE" "/path/to/Modded Evolve setup file.exe"
+CX="/path/to/Wine-Crossover/Contents/Resources/wine/bin/wine64"
+WINE="/path/to/Wine Staging.app/Contents/Resources/wine/bin/wine"
+
+"$CX" "/path/to/Modded Evolve setup file.exe"
 ```
 
-Close the client when the setup is done, then from this repo's folder:
+Install, close the client if it opens, then from this repo's folder:
 
-```sh
-./install-prefix.sh "$WINEPREFIX" "$WINE"
+```
+"$(dirname "$CX")/wineserver" -w
+"$WINE" wineboot -u
+./install-prefix.sh "$WINEPREFIX" "$WINE" "/path/to/dxvk/x64"
 ```
 
-Start the client this way every time:
+The first line waits until the first Wine has fully closed. Start the client with this every time:
 
-```sh
+```
 "$WINE" cmd /c 'C:\drshim\PlayEvolve.bat'
 ```

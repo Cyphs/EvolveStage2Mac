@@ -1,19 +1,23 @@
 # Heroic Games Launcher
 
-Written from Heroic's documentation (2.22). These steps have not been run with Modded Evolve.
+Everything comes from Heroic's own Wine Manager. The Modded Evolve setup only runs on Heroic's Wine-Crossover, and the client and game only run on its Wine-Staging, so you install with one and play with the other.
 
-1. In Heroic's **Wine Manager**, install **Wine-Staging** and use its **DXMT** variant, or install **Game Porting Toolkit** if you prefer D3DMetal.
-2. In the library, click **Add Game** and give it a title, for example `Modded Evolve`.
-3. Click **Show Wine settings**, pick that Wine version, and note the **WinePrefix** folder. By default it is `~/Games/Heroic/Prefixes/default/` followed by the title.
-4. Click **Run Installer First** and pick the Modded Evolve setup file. When the setup is done, close the client.
-5. Download this repo, open Terminal in its folder, and run, with that WinePrefix folder:
+Checked up to the game's main menu. A match and online play have not been run this way yet.
 
-   ```sh
-   ./install-prefix.sh "$HOME/Games/Heroic/Prefixes/default/Modded Evolve"
+1. In Heroic, open **Wine Manager** and install **Wine-Crossover-latest** (Wine-Crossover tab) and **Wine-Staging-macOS-latest** (Wine-Staging-macOS tab).
+2. **Library**, **Add Game**. Title: `Modded Evolve`.
+3. **Show Wine settings**. Wine version: **Wine Crossover**. Leave the WinePrefix as it is (`~/Games/Heroic/Prefixes/Modded Evolve`).
+4. **Run Installer First**, choose the Modded Evolve setup file, install, then close the client when it opens.
+5. Download this repo (Code, Download ZIP), open Terminal in the unzipped folder and run:
+
+   ```
+   ./install-prefix.sh "$HOME/Games/Heroic/Prefixes/Modded Evolve"
    ```
 
-6. Back in **Add Game**, set **Select Executable** to `drive_c/drshim/PlayEvolve.bat` in the prefix and click **Finish**. If it only accepts an `.exe`, pick the client's `ModdedEvolveLauncher.exe`, then set `PlayEvolve.bat` as the alternative EXE under the game's settings, **Advanced**.
+6. Back in Heroic, **Select Executable**: `drive_c/drshim/PlayEvolve.bat` inside that prefix folder. **Finish**.
+7. Open the game's settings (the sliders icon on its tile). On the **Wine** tab set **Crossover/Wine Version** to **Wine Staging** (not the DXMT one) and leave **Auto Install/Update DXVK on Prefix** on.
+8. Press Play.
 
-Start it from Heroic's library every time. Don't change the Wine version of an existing prefix; Heroic's documentation says that can break it.
+If Play does nothing the first time, quit Heroic and open it again.
 
-Heroic can also use the paid CrossOver. In that case follow [CrossOver](CrossOver.md) with the bottle Heroic uses.
+Heroic can also use a CrossOver you have installed (it shows up in the Wine version list). In that case follow [CrossOver](CrossOver.md) instead.

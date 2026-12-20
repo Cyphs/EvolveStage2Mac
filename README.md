@@ -30,7 +30,7 @@ Checking it loaded, PlayStation controllers and uninstalling: [Troubleshooting](
 
 ## Tested
 
-Base M4 Mac mini and M5 MacBook Pro (16 GB), macOS 27, CrossOver 26.3 and Sikarugir. On the Mac mini at 1920x1080 with DXMT and medium settings it holds about 58 to 60 fps with the game capped at 60. Heroic and Wine set up by hand are not tested.
+Base M4 Mac mini and M5 MacBook Pro (16 GB), macOS 27, CrossOver 26.3 and Sikarugir. On the Mac mini at 1920x1080 with DXMT and medium settings it holds about 58 to 60 fps with the game capped at 60. Heroic and Wine set up by hand were only checked up to the main menu.
 
 ## More
 

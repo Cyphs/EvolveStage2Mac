@@ -37,7 +37,7 @@ typedef struct { DWORD tid; HANDLE h; DWORD64 dr[4]; DWORD64 dr6, dr7; int stepp
                  PG *spg[4]; int nspg; HANDLE susp[8]; int nsusp; DWORD step_tick; int late_step; ULONG_PTR last_rip, last_fa; } TS;
 static TS tab[MAXT]; static PG pgs[MAXP]; static int npg;
 static SRWLOCK lk = SRWLOCK_INIT;
-static pSetCtx oSet; static pGetCtx oGet; static pCont oCont;
+static pSetCtx oSet; static pGetCtx oGet; static pCont oCont0;
 static uint8_t *tramp; static FILE *lg;
 static volatile LONG npass; static volatile LONG nset, nhit, nstep, nretry, nwd, nlate, nbusy, ncont;
 void *g_kiu_tramp;
@@ -134,7 +134,14 @@ static void gate_leave(void) { LARGE_INTEGER f, a, b; QueryPerformanceFrequency(
     sg->tid = 0; InterlockedExchange(&sg->lock, 0); }
 static void gate_park(DWORD tid) { if (sg->tid != tid) return; LARGE_INTEGER f, a, b; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a); InterlockedExchange(&sg->ack, 1);
     while (sg->tid == tid) { YieldProcessor(); QueryPerformanceCounter(&b); if ((b.QuadPart - a.QuadPart) * 1000 > f.QuadPart * 30) { InterlockedIncrement(&npark_to); break; } } }   /* never wait more than 30 ms for a requester */
-static NTSTATUS gSet(HANDLE h, const CONTEXT *c) { int g = gate_enter(tid_res(h)); NTSTATUS r = oSet(h, c); if (g) gate_leave(); return r; }
+/* Wine under Rosetta has no debug registers. CrossOver's Wine accepts them in a context and ignores them; stock Wine
+   refuses the whole call, so a handled breakpoint could never resume. dr_strip is set at start-up when this Wine
+   refuses, and the flag is then taken off before Wine sees a context (the values live in the shadow, see store). */
+#define DR_BIT 0x10
+static int dr_strip;
+static NTSTATUS oCont(CONTEXT *c, BOOLEAN alert) { if (dr_strip) c->ContextFlags &= ~DR_BIT; return oCont0(c, alert); }
+static NTSTATUS gSet(HANDLE h, const CONTEXT *c) { int g = gate_enter(tid_res(h)); CONTEXT *w = (CONTEXT*)c; DWORD dr = dr_strip ? w->ContextFlags & DR_BIT : 0;
+    w->ContextFlags &= ~dr; NTSTATUS r = oSet(h, c); w->ContextFlags |= dr; if (g) gate_leave(); return r; }
 static NTSTATUS gGet(HANDLE h, CONTEXT *c) { int g = gate_enter(tid_res(h)); NTSTATUS r = oGet(h, c); if (g) gate_leave(); return r; }
 static NTSTATUS NTAPI hSet(HANDLE h, const CONTEXT *c) { DWORD tid = tid_of(h); store(tid, c, "SetContext");
     TS *s = get(tid, 0);
@@ -599,11 +606,14 @@ static DWORD WINAPI report(LPVOID x) { (void)x;
 BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) { (void)r;
     if (why == DLL_PROCESS_ATTACH) { DisableThreadLibraryCalls(h); static int once; if (once++) return TRUE;
         { char lp[MAX_PATH]; DWORD n = GetModuleFileNameA(h, lp, sizeof lp - 8); char *dot = n ? strrchr(lp, '.') : NULL; if (dot) { strcpy(dot, ".log"); char pv[MAX_PATH + 8]; memcpy(pv, lp, dot - lp); strcpy(pv + (dot - lp), ".prev.log"); MoveFileExA(lp, pv, MOVEFILE_REPLACE_EXISTING); lg = fopen(lp, "w"); } } /* log sits next to the DLL */ char exe[MAX_PATH]; GetModuleFileNameA(NULL, exe, sizeof exe);
-        L("drshim v10 attached to %s pid=%lu", exe, GetCurrentProcessId()); sg_init();
+        L("drshim v11 attached to %s pid=%lu", exe, GetCurrentProcessId()); sg_init();
         tramp = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
         if (!tramp || !hookable("NtContinue") || !hookable("NtSetContextThread") || !hookable("NtGetContextThread") || !hookable("KiUserExceptionDispatcher")) {
             L("ntdll is not in the form this was written for: nothing installed, the program runs as if drshim were not loaded"); return TRUE; }
-        oCont = (pCont)hook("NtContinue", hCont, tramp + 128); oSet = (pSetCtx)hook("NtSetContextThread", hSet, tramp); oGet = (pGetCtx)hook("NtGetContextThread", hGet, tramp + 64);
+        oCont0 = (pCont)hook("NtContinue", hCont, tramp + 128); oSet = (pSetCtx)hook("NtSetContextThread", hSet, tramp); oGet = (pGetCtx)hook("NtGetContextThread", hGet, tramp + 64);
+        { CONTEXT k; memset(&k, 0, sizeof k); k.ContextFlags = CTX_DR; k.Dr0 = (ULONG_PTR)&dr_strip; k.Dr7 = 1; NTSTATUS pr = oSet((HANDLE)-2, &k); dr_strip = pr < 0;
+          k.Dr0 = 0; k.Dr7 = 0; oSet((HANDLE)-2, &k);
+          L("debug registers in a context: %s (status %lx)", dr_strip ? "refused by this Wine, so the flag is removed" : "accepted by this Wine", (unsigned long)pr); }
         hook_kiu();
         oProt = (pProt)(tramp + 256); /* valid before the patch lands: hook() itself calls VirtualProtect */ if (!hook("NtProtectVirtualMemory", hProt, tramp + 256)) { oProt = NULL; L("protection changes by the program are not tracked"); } if (GetEnvironmentVariableA("DRSHIM_NOBLOCKS", NULL, 0)) { xl_on = 0; L("block execution off (DRSHIM_NOBLOCKS)"); } else xl_init();
         CreateThread(NULL, 0, watchdog, NULL, 0, NULL);
