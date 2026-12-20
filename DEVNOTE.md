@@ -79,6 +79,8 @@ A fallback to `xcopy /E /Y` or a copy done by the client itself when `robocopy` 
 
 ## Tests in this repo
 
+The programs are in `tests/`.
+
 ```
 drtest2.exe out.txt               0 breakpoint hits under Rosetta
 drtest2.exe out.txt drshim.dll    1 hit, same as Windows

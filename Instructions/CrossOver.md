@@ -1,0 +1,32 @@
+# CrossOver
+
+1. Set up Modded Evolve in a CrossOver bottle the normal way.
+2. Download this repo (green **Code** button, **Download ZIP**) and unzip it.
+3. Open Terminal in the unzipped folder and run, with your bottle's name:
+
+   ```sh
+   ./install-crossover.sh "Your Bottle Name"
+   ```
+
+4. In CrossOver, select the bottle, click **Run Command**, enter `C:\drshim\PlayEvolve.bat`, tick **Save command as a launcher**, and run it.
+5. The Modded Evolve client opens. Use it like normal.
+
+Start the game from that launcher every time. Started any other way, the files aren't loaded and the game closes during startup again.
+
+If macOS asks whether the launcher may run in the background, choose **Allow**; with **Don't Allow** the client hangs when it starts.
+
+`install-crossover.sh` copies `bin/` to `C:\drshim` in the bottle and replaces the bottle's `robocopy.exe`, which in CrossOver is a stub that copies nothing (the cause of the update loop). If CrossOver or your bottles are somewhere unusual, set `CROSSOVER_APP` or `CX_BOTTLE_PATH` first.
+
+## Settings
+
+Windows 10 64-bit bottle, Graphics **DXMT**, MSync on, DLSS off, High Resolution Mode off.
+
+Graphics backends compared on the base M4 Mac mini, same level, 1920x1200, about three minutes each (on Hotfix-11):
+
+| Backend | Average fps | Slowest 1% of frames | |
+| --- | --- | --- | --- |
+| DXMT | 45 to 61, mostly 51 to 58 | 19 to 36 fps | felt smoothest |
+| D3DMetal | 49 to 58 | 27 to 35 fps | close to DXMT |
+| DXVK | 34 to 44 | 8 to 25 fps | choppy, menus slowed down too |
+
+The problems this repo deals with happen on every backend.
