@@ -130,7 +130,7 @@ Notes, not part of the commit message:
      ucontext_t *ucontext = init_handler( sigcontext );
  
 +#ifdef __APPLE__
-+    /* Under Rosetta, SIGUSR1 can arrive while server_block_set is blocked, for instance
++    /* On macOS, SIGUSR1 can arrive while server_block_set is blocked, for instance
 +     * in the middle of a server call. Suspending here would issue a nested server call on
 +     * the same request pipe. Return with the intended mask instead and leave the signal
 +     * pending, so that it is delivered again once the thread unblocks it. */

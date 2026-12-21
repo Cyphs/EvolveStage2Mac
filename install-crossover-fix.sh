@@ -67,4 +67,9 @@ echo "Next:"
 echo "  1. Quit CrossOver."
 echo "  2. Open $NAME. macOS will block it once: go to System Settings > Privacy & Security,"
 echo "     find the message about $NAME under Security, click Open Anyway, and open it again."
-echo "  3. Start Evolve from your launcher in $NAME, the same way as before."
+if [ "$NAME" = CrossOver-EvolveTest ]; then
+  echo "  3. In the test client's bottle, start C:\\drshim\\PlayEvolveTest.bat (install-crossover.sh puts it there)."
+  echo "     More, if Play still fails: Instructions/Troubleshooting.md, Test Environment client."
+else
+  echo "  3. Start Evolve from your launcher in $NAME, the same way as before."
+fi

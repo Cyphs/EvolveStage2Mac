@@ -6,7 +6,7 @@ What the patches fix: the freeze where the picture stops and the audio keeps goi
 
 ## Source
 
-Wine is under the LGPL 2.1. This file is built from:
+Wine is under the LGPL 2.1 ([COPYING.LIB](COPYING.LIB)), and so are the files here and the patches. This file is built from:
 
 1. CodeWeavers' source for CrossOver 26.3.0 (`crossover-sources-26.3.0.tar.gz` from https://www.codeweavers.com/crossover/source).
 2. These patches from `patches/`, applied in this order with `patch -p1`:
@@ -16,7 +16,7 @@ Wine is under the LGPL 2.1. This file is built from:
 
 Up to v0.5 the file was built with FineWine's first 0014 and `0004` (`0003` and `0004` in `patches/`) in place of `0006`. FineWine's updated 0014 covers the same faults and retries within 1 ms instead of 100 ms, which under heavy suspending could give up too early.
 
-It was built with MacGameFix's `engine/build.sh` (https://github.com/MathiasKowoll/MacGameFix), which builds CrossOver's Wine modules from that source.
+It was built with MacGameFix's `engine/build.sh`, at the last commit that still supported CrossOver 26.3 ([`23a2748`](https://github.com/MathiasKowoll/MacGameFix/tree/23a2748f1c26695a87d3f7c997b5c6adf030a6da/engine)), with the patches above in place of its own `wine-11.0` series and that series' `build.conf`.
 
 SHA-256 of `26.3.0.39832/ntdll.so`:
 `0b4e2fdf6e2d1525cdca4e64de6287f58a3fd349de08084d4403526bb0ead48f`
@@ -29,6 +29,8 @@ SHA-256 of CodeWeavers' original, which the install script checks for before it 
 `26.3.0.39832/test-client/` has `crypt32.dll` and `crypt32.so` for the Modded Evolve Test Environment client, whose Play button fails under CrossOver 26.3 while it makes its local certificate ([Troubleshooting](../Instructions/Troubleshooting.md#test-environment-client)). `install-crossover-fix.sh --test-client` puts them, with the `ntdll.so` above, into a copy named `CrossOver-EvolveTest.app`. `CrossOver-Evolve.app` doesn't get them.
 
 They're built from the same CodeWeavers source with `patches/0005-crypt32-ncrypt-keys-pfx-export.patch` (what it changes is at the top of the patch), as `lib/wine/x86_64-windows/crypt32.dll` and `lib/wine/x86_64-unix/crypt32.so`. Tested with that client only: it makes and reloads its certificate and starts the game.
+
+These two weren't built with MacGameFix's script but with Wine's own `configure` (`--host=x86_64-apple-darwin --enable-archs=x86_64 --without-gnutls`, other optional libraries off too) and llvm-mingw. `SONAME_LIBGNUTLS` was then set to `libgnutls.30.dylib` in `include/config.h`, with GnuTLS's headers (including `gnutls/pkcs12.h`) on the include path, so `crypt32.so` loads the GnuTLS that comes with CrossOver.
 
 SHA-256:
 - `test-client/crypt32.dll`: `8b50dc53beb6c3f1ecdf2e344348bad27f179ba0947142186592e01673463b92` (CodeWeavers' original: `c45a99a3ac159b51192c76ba693a5214767c84c84c623646e6aac9b29973db98`)

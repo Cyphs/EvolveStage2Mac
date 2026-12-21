@@ -39,4 +39,4 @@ What causes each problem, how the files deal with it, and what would fix it, for
 
 To build from source: `brew install mingw-w64`, then `./build.sh`. The files in `bin/` are what that produces. The patched Wine files in `wine/` are built separately; their source is in [wine/README.md](wine/README.md).
 
-MIT license, see [LICENSE](LICENSE).
+MIT license, see [LICENSE](LICENSE), except the Wine files in `wine/` and the Wine patches in `patches/`, which are LGPL 2.1 like Wine ([wine/COPYING.LIB](wine/COPYING.LIB)), and innoextract in `tools/`, which has [its own](tools/innoextract-LICENSE.txt).

@@ -17,6 +17,7 @@ WINE="$APP/Contents/SharedSupport/CrossOver/bin/wine"
 C="$BOTTLES/$BOTTLE/drive_c"
 [ -x "$WINE" ] || { echo "CrossOver not found at $APP (set CROSSOVER_APP)"; exit 1; }
 [ -d "$C" ] || { echo "Bottle not found: $BOTTLES/$BOTTLE (set CX_BOTTLE_PATH)"; exit 1; }
+if pgrep -f 'ModdedEvolveLauncher\.exe|Evolve\.exe|drwatch\.exe' >/dev/null 2>&1; then echo "Modded Evolve is running. Close the game and the client first, then run this again."; exit 1; fi
 mkdir -p "$C/drshim"
 cp "$HERE"/bin/* "$C/drshim/"
 SYS="$C/windows/system32"
@@ -24,6 +25,8 @@ if [ -f "$SYS/robocopy.exe" ] && ! cmp -s "$SYS/robocopy.exe" "$HERE/bin/robocop
   cp "$SYS/robocopy.exe" "$C/drshim/robocopy.wine-stub.exe"
 fi
 cp "$HERE/bin/robocopy.exe" "$SYS/robocopy.exe"
-CX_BOTTLE_PATH="$BOTTLES" "$WINE" --bottle "$BOTTLE" --cx-app reg.exe add 'HKCU\Software\Wine\DllOverrides' /v robocopy.exe /t REG_SZ /d native,builtin /f >/dev/null 2>&1
+CX_BOTTLE_PATH="$BOTTLES" "$WINE" --bottle "$BOTTLE" --cx-app reg.exe add 'HKCU\Software\Wine\DllOverrides' /v robocopy.exe /t REG_SZ /d native,builtin /f >/dev/null 2>&1 || {
+  echo "The files are in $C/drshim, but the robocopy setting could not be written, so the client's Install update may loop."
+  echo "Check that CrossOver opens and the bottle starts, then run this again."; exit 1; }
 echo "Installed into $C/drshim"
 echo "Next: in CrossOver, select the bottle, Run Command, enter C:\\drshim\\PlayEvolve.bat, tick Save command as a launcher."

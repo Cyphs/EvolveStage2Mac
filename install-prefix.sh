@@ -55,6 +55,7 @@ if [ -n "$SETUP" ]; then
   fi
 fi
 [ -d "$C/windows/system32" ] || { echo "No Wine prefix at $PREFIX (it should hold drive_c)"; exit 1; }
+if pgrep -f 'ModdedEvolveLauncher\.exe|Evolve\.exe|drwatch\.exe' >/dev/null 2>&1; then echo "Modded Evolve is running. Close the game and the client first, then run this again."; exit 1; fi
 mkdir -p "$C/drshim"
 cp "$HERE"/bin/* "$C/drshim/"
 SYS="$C/windows/system32"
