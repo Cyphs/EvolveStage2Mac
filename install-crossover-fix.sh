@@ -1,5 +1,6 @@
 #!/bin/sh
-# Makes a copy of CrossOver with the patched ntdll.so from wine/, for the Practice Range freeze.
+# Makes a copy of CrossOver with the patched ntdll.so from wine/, for the freeze where the picture
+# stops and the audio keeps going (a Wine bug, seen mostly in the Practice Range).
 #   ./install-crossover-fix.sh
 # What it does:
 #   - checks that CrossOver is version 26.3.0.39832 and that its ntdll.so is CodeWeavers' original

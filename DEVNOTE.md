@@ -10,7 +10,7 @@ Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 to 27.3, M4 and M5
 
 ## For the Modded Evolve developers
 
-Three things stop Stage 2 from being playable under CrossOver on Apple Silicon. Each has a cause that was reproduced and a workaround in this repo; each would be simpler to deal with on your side. The Practice Range freeze is a fourth problem, but it's in Wine, not in your code (last part of this section).
+Three things stop Stage 2 from being playable under CrossOver on Apple Silicon. Each has a cause that was reproduced and a workaround in this repo; each would be simpler to deal with on your side. The freeze where the picture stops and the audio keeps going, seen mostly in the Practice Range, is a fourth problem, but it's in Wine, not in your code (last part of this section).
 
 ### Tickets sent from the test machine
 
@@ -68,9 +68,9 @@ The workaround here: `drgate.dll`, loaded into the client, hooks `NtSuspendThrea
 
 A fallback to `xcopy /E /Y` or a copy done by the client itself when `robocopy` fails would fix it for every Wine user. The workaround here is a small real `robocopy.exe` placed in the bottle (`src/robocopy.c`).
 
-### The Practice Range freeze
+### The Wine freeze
 
-Sessions that loaded the Practice Range kept freezing, on restarts, Esc and alt-tab: the picture stops, the audio keeps going. It's a bug in Wine on macOS, explained under [For Wine and wrapper developers](#the-range-freeze-longjmp-on-macos-unblocks-signals-in-every-thread), and it also happens under Sikarugir. Tutorials and solo modes haven't frozen since `drgate` was added, though that's a few hours of play, not proof.
+Sessions that loaded the Practice Range kept freezing, on restarts, Esc and alt-tab: the picture stops, the audio keeps going. It's a bug in Wine on macOS, explained under [For Wine and wrapper developers](#the-freeze-longjmp-on-macos-unblocks-signals-in-every-thread), and it also happens under Sikarugir. Nothing in the cause is specific to the range; my guess is that the range just sets it off most often, so it could show up elsewhere. Tutorials and solo modes haven't frozen since `drgate` was added, though that's a few hours of play, not proof.
 
 - Your client's suspends aren't the trigger: it froze with them blocked.
 - Snapshots of a frozen game need care: some seconds after `FREEZE_DETECTED` your client suspends the game's threads to capture them, and they then show up stopped in Wine's SIGUSR1 handler too.
@@ -84,7 +84,7 @@ Sessions that loaded the Practice Range kept freezing, on restarts, Esc and alt-
 
 ## For Wine and wrapper developers
 
-### The range freeze: longjmp on macOS unblocks signals in every thread
+### The freeze: longjmp on macOS unblocks signals in every thread
 
 Test builds of CrossOver 26.3's own Wine (its published source plus logging), running the game in the Practice Range:
 
@@ -174,4 +174,4 @@ Two more, as source only: `src/rtest.c` (Windows, build with mingw) is the `_sig
 
 Verified: signed in online, solo modes, sessions up to 20 minutes, a 10-minute match played to the end, level loads and exits, on a base M4 Mac mini and a base M5 MacBook Pro (16 GB each). 50 to 65 fps at 1080p with DXMT. Updates 0.2.113 through 0.2.117 applied through the client's own updater with the replacement `robocopy`.
 
-Several full online matches with other players were played to the end, and exclusive fullscreen works. A DualSense over Bluetooth worked in one 13-minute range session. In tutorials and solo modes the freeze has not recurred in more than a dozen sessions since the gate was added; before, it appeared in roughly every second or third. It still happens in sessions that use the Practice Range on stock CrossOver; with a patched `ntdll.so` it hasn't so far ([range freeze](#the-range-freeze-longjmp-on-macos-unblocks-signals-in-every-thread)).
+Several full online matches with other players were played to the end, and exclusive fullscreen works. A DualSense over Bluetooth worked in one 13-minute range session. In tutorials and solo modes the freeze has not recurred in more than a dozen sessions since the gate was added; before, it appeared in roughly every second or third. It still happens in sessions that use the Practice Range on stock CrossOver; with a patched `ntdll.so` it hasn't so far ([the freeze](#the-freeze-longjmp-on-macos-unblocks-signals-in-every-thread)).

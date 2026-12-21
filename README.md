@@ -26,7 +26,7 @@ Checking it loaded, PlayStation controllers and uninstalling: [Troubleshooting](
 
 ## Limits
 
-- You may still get freezes or crashes, mostly in the Practice Range. The range freezes trace back to a bug in Wine on macOS, not to Rosetta. On CrossOver 26.3 an optional patched copy of CrossOver fixes them in the sessions tested so far ([how](Instructions/CrossOver.md#practice-range-freeze-fix-optional)). Other setups need the patch in their Wine; it's proposed to MacGameFix ([#430](https://github.com/MathiasKowoll/MacGameFix/issues/430), [details](DEVNOTE.md#the-practice-range-freeze)).
+- You may still get freezes or crashes. The freezes seen so far were mostly in the Practice Range, but they come from a bug in Wine on macOS (not Rosetta) that probably isn't limited to it. On CrossOver 26.3 an optional patched copy of CrossOver fixes them in the sessions tested so far ([how](Instructions/CrossOver.md#freeze-fix-optional)). Other setups need the patch in their Wine; it's proposed to MacGameFix ([#430](https://github.com/MathiasKowoll/MacGameFix/issues/430), [details](DEVNOTE.md#the-wine-freeze)).
 - This depends on Rosetta 2, which Apple is cutting back after macOS 27.
 
 ## Tested

@@ -2,7 +2,7 @@
 
 `26.3.0.39832/ntdll.so` is CrossOver 26.3.0.39832's Intel-side `ntdll.so` (`lib/wine/x86_64-unix/ntdll.so`), rebuilt with four patches. `install-crossover-fix.sh` puts it into a copy of your CrossOver. Nothing else in CrossOver is changed.
 
-What the patches fix: the Practice Range freeze (picture stops, audio keeps going) and threads dying at `_sigtramp` while being suspended. Details in [DEVNOTE.md](../DEVNOTE.md#for-wine-and-wrapper-developers).
+What the patches fix: the freeze where the picture stops and the audio keeps going (seen mostly in the Practice Range) and threads dying at `_sigtramp` while being suspended. Details in [DEVNOTE.md](../DEVNOTE.md#for-wine-and-wrapper-developers).
 
 ## Source
 

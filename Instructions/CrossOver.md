@@ -15,9 +15,9 @@ Start the game from that launcher every time. Started any other way, the files a
 
 If macOS asks whether the launcher may run in the background, choose **Allow**; with **Don't Allow** the client hangs when it starts.
 
-## Practice Range freeze fix (optional)
+## Freeze fix (optional)
 
-The Practice Range can freeze (picture stops, music keeps playing) because of a bug in CrossOver's Wine. This makes a patched copy of CrossOver that fixes it. Your normal CrossOver isn't changed, and both use the same bottles. Only for CrossOver 26.3.0.39832; the script checks and refuses any other version.
+The game can freeze (picture stops, music keeps playing), most often seen in the Practice Range, because of a bug in CrossOver's Wine. This makes a patched copy of CrossOver that fixes it. Your normal CrossOver isn't changed, and both use the same bottles. Only for CrossOver 26.3.0.39832; the script checks and refuses any other version.
 
 1. Quit CrossOver.
 2. In Terminal, in the repo folder:
