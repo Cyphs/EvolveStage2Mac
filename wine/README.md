@@ -22,3 +22,13 @@ SHA-256 of `26.3.0.39832/ntdll.so`:
 
 SHA-256 of CodeWeavers' original, which the install script checks for before it changes anything:
 `ab32585d767ae631154235861a2e0e8ea61bd09267a2dd341a439e3e8ed071fc`
+
+## Test Environment client: crypt32
+
+`26.3.0.39832/test-client/` has `crypt32.dll` and `crypt32.so` for the Modded Evolve Test Environment client, whose Play button fails under CrossOver 26.3 while it makes its local certificate ([Troubleshooting](../Instructions/Troubleshooting.md#test-environment-client)). `install-crossover-fix.sh --test-client` puts them, with the `ntdll.so` above, into a copy named `CrossOver-EvolveTest.app`. `CrossOver-Evolve.app` doesn't get them.
+
+They're built from the same CodeWeavers source with `patches/0005-crypt32-ncrypt-keys-pfx-export.patch` (what it changes is at the top of the patch), as `lib/wine/x86_64-windows/crypt32.dll` and `lib/wine/x86_64-unix/crypt32.so`. Tested with that client only: it makes and reloads its certificate and starts the game.
+
+SHA-256:
+- `test-client/crypt32.dll`: `8b50dc53beb6c3f1ecdf2e344348bad27f179ba0947142186592e01673463b92` (CodeWeavers' original: `c45a99a3ac159b51192c76ba693a5214767c84c84c623646e6aac9b29973db98`)
+- `test-client/crypt32.so`: `3332c4223f83738e76881b42886e08753a1a31dae2da11a0db5990c3e23d8370` (CodeWeavers' original: `6f13094d768fa0f751d26c8656fe9a20e53493ae6e6a4c6ca2024198726fc2db`)

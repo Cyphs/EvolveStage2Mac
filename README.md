@@ -22,7 +22,7 @@ Pick the one you use:
 
 Then start the client with `C:\drshim\PlayEvolve.bat` every time (in GameHub, its Play button). Started any other way, the files aren't loaded and the game closes during startup again.
 
-Checking it loaded, PlayStation controllers and uninstalling: [Troubleshooting](Instructions/Troubleshooting.md).
+Checking it loaded, PlayStation controllers, the Test Environment client and uninstalling: [Troubleshooting](Instructions/Troubleshooting.md).
 
 ## Limits
 
@@ -37,6 +37,6 @@ Base M4 Mac mini and M5 MacBook Pro (16 GB), macOS 27, CrossOver 26.3 and Sikaru
 
 What causes each problem, how the files deal with it, and what would fix it, for the mod's developers, Wine developers and anyone digging in: [DEVNOTE.md](DEVNOTE.md).
 
-To build from source: `brew install mingw-w64`, then `./build.sh`. The files in `bin/` are what that produces. The patched `ntdll.so` in `wine/` is built separately; its source is in [wine/README.md](wine/README.md).
+To build from source: `brew install mingw-w64`, then `./build.sh`. The files in `bin/` are what that produces. The patched Wine files in `wine/` are built separately; their source is in [wine/README.md](wine/README.md).
 
 MIT license, see [LICENSE](LICENSE).

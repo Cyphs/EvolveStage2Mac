@@ -25,6 +25,21 @@ Any other setup, with its prefix and `wine`:
 WINEPREFIX="/path/to/prefix" wine reg add 'HKLM\System\CurrentControlSet\Services\winebus' /v DisableHidraw /t REG_DWORD /d 1 /f
 ```
 
+## Test Environment client
+
+The Modded Evolve Test Environment client (0.1.x) does things the normal client doesn't, and under CrossOver 26.3 two of them stop its Play button. If a normal release ever does the same, these fixes apply there too. Tested once, in CrossOver 26.3.0.39832, with the test client in its own bottle and the shim installed with `install-crossover.sh`.
+
+- **Play fails with `CryptographicException`** (in the client's log: `CryptographicException: Success`, from `LocalCertificateAuthority`). Wine's `crypt32` can't do what .NET needs to make and save the client's local certificate. Run `./install-crossover-fix.sh --test-client`: it makes `CrossOver-EvolveTest.app`, a copy of CrossOver with the freeze fix and a patched `crypt32` (what's in it: [wine/README.md](../wine/README.md)). Use that copy for the test client.
+- **Play fails after installing the Visual C++ 2012 runtime** (in the log: `too_old` and `RUNTIME_2012_INSTALL_FAILED`). The runtime is there, but Wine answers the version check with its own copies of `msvcr110` and `msvcp110`, which have no version. Tell the bottle to use the installed ones, then press Play again:
+
+  ```sh
+  W="/Applications/CrossOver-EvolveTest.app/Contents/SharedSupport/CrossOver/bin/wine"
+  "$W" --bottle "Your Bottle Name" --cx-app reg.exe add 'HKCU\Software\Wine\DllOverrides' /v msvcr110 /t REG_SZ /d native,builtin /f
+  "$W" --bottle "Your Bottle Name" --cx-app reg.exe add 'HKCU\Software\Wine\DllOverrides' /v msvcp110 /t REG_SZ /d native,builtin /f
+  ```
+
+- **The game quits after about 30 seconds.** The test client was started without the shim. Start it with `C:\drshim\PlayEvolveTest.bat` instead of `PlayEvolve.bat` (same as the normal one, but it opens the test client).
+
 ## Uninstalling
 
 Delete the `drshim` folder on the C: drive and the launcher or start file you made. The original `robocopy.exe` is kept as `drshim\robocopy.wine-stub.exe` if you want to put it back in `windows\system32` first.

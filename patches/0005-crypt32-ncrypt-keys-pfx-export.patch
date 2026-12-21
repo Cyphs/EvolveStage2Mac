@@ -1,0 +1,1134 @@
+crypt32: NCrypt key handles on certificates, and PFX export and import of their keys
+
+For the Modded Evolve Test Environment client (0.1.x), whose Play button fails under CrossOver
+26.3 with "CryptographicException: Success" while it makes and saves its local certificate.
+.NET 8 attaches the new private key to the certificate as an NCrypt key
+(CERT_NCRYPT_KEY_HANDLE_PROP_ID), saves it as a PFX file, and loads it again. In 26.3's crypt32
+the first is a stub and PFXExportCertStoreEx is not implemented; both fail without setting an
+error, which .NET reports as "Success".
+
+What this changes, all in crypt32:
+- CertSetCertificateContextProperty / CertGetCertificateContextProperty accept
+  CERT_NCRYPT_KEY_HANDLE_PROP_ID (stored as a CERT_KEY_CONTEXT with CERT_NCRYPT_KEY_SPEC).
+- PFXExportCertStoreEx exports the first certificate of the store, with its private key from an
+  NCrypt handle, a CAPI key context or CERT_KEY_PROV_INFO, through GnuTLS.
+- PFXImportCertStore puts each imported key in its own container of the RSA/AES provider and
+  always sets CERT_KEY_PROV_INFO, which .NET needs to find the key again. Imported keys are
+  therefore always kept in the bottle, also when the caller asks not to persist them.
+- crypt32 now links ncrypt.
+
+Written with AI assistance and tested only with this client, so it is not meant for Wine itself.
+Test: the client creates and reloads its certificate and starts the game (one session).
+
+diff --git a/dlls/crypt32/Makefile.in b/dlls/crypt32/Makefile.in
+--- a/dlls/crypt32/Makefile.in
++++ b/dlls/crypt32/Makefile.in
+@@ -2,7 +2,7 @@ EXTRADEFS = -D_CRYPT32_
+ MODULE    = crypt32.dll
+ UNIXLIB   = crypt32.so
+ IMPORTLIB = crypt32
+-IMPORTS   = user32 advapi32 bcrypt
++IMPORTS   = user32 advapi32 bcrypt ncrypt
+ DELAYIMPORTS = cryptnet
+ UNIX_LIBS    = $(SECURITY_LIBS)
+ UNIX_CFLAGS  = $(GNUTLS_CFLAGS)
+diff --git a/dlls/crypt32/cert.c b/dlls/crypt32/cert.c
+--- a/dlls/crypt32/cert.c
++++ b/dlls/crypt32/cert.c
+@@ -651,8 +651,38 @@ BOOL WINAPI CertGetCertificateContextProperty(PCCERT_CONTEXT pCertContext,
+         ret = CertContext_GetProperty(cert,
+          CERT_KEY_CONTEXT_PROP_ID, &keyContext, &size);
+         if (ret)
+-            ret = CertContext_CopyParam(pvData, pcbData, &keyContext.hCryptProv,
+-             sizeof(keyContext.hCryptProv));
++        {
++            if (keyContext.dwKeySpec == CERT_NCRYPT_KEY_SPEC)
++            {
++                SetLastError(CRYPT_E_NOT_FOUND);
++                ret = FALSE;
++            }
++            else
++                ret = CertContext_CopyParam(pvData, pcbData, &keyContext.hCryptProv,
++                 sizeof(keyContext.hCryptProv));
++        }
++        break;
++    }
++    case CERT_NCRYPT_KEY_HANDLE_PROP_ID:
++    {
++        CERT_KEY_CONTEXT keyContext;
++        DWORD size = sizeof(keyContext);
++
++        ret = CertContext_GetProperty(cert,
++         CERT_KEY_CONTEXT_PROP_ID, &keyContext, &size);
++        if (ret)
++        {
++            if (keyContext.dwKeySpec != CERT_NCRYPT_KEY_SPEC)
++            {
++                SetLastError(CRYPT_E_NOT_FOUND);
++                ret = FALSE;
++            }
++            else
++                ret = CertContext_CopyParam(pvData, pcbData, &keyContext.hCryptProv,
++                 sizeof(keyContext.hCryptProv));
++        }
++        else
++            SetLastError(CRYPT_E_NOT_FOUND);
+         break;
+     }
+     case CERT_KEY_PROV_INFO_PROP_ID:
+@@ -760,6 +790,7 @@ static BOOL CertContext_SetProperty(cert_t *cert, DWORD dwPropId,
+         case CERT_CROSS_CERT_DIST_POINTS_PROP_ID:
+         case CERT_OCSP_RESPONSE_PROP_ID:
+         case CERT_RENEWAL_PROP_ID:
++        case 125: /* CERT_CLR_DELETE_KEY_PROP_ID */
+         {
+             if (pvData)
+             {
+@@ -837,6 +868,23 @@ static BOOL CertContext_SetProperty(cert_t *cert, DWORD dwPropId,
+              0, &keyContext);
+             break;
+         }
++        case CERT_NCRYPT_KEY_HANDLE_PROP_ID:
++        {
++            CERT_KEY_CONTEXT keyContext;
++
++            if (!pvData)
++            {
++                ContextPropertyList_RemoveProperty(cert->base.properties,
++                 CERT_KEY_CONTEXT_PROP_ID);
++                ret = TRUE;
++                break;
++            }
++            keyContext.cbSize = sizeof(keyContext);
++            keyContext.hNCryptKey = (NCRYPT_KEY_HANDLE)pvData;
++            keyContext.dwKeySpec = CERT_NCRYPT_KEY_SPEC;
++            ret = CertContext_SetKeyContextProperty(cert->base.properties, &keyContext);
++            break;
++        }
+         default:
+             FIXME("%ld: stub\n", dwPropId);
+             ret = FALSE;
+@@ -990,20 +1038,34 @@ BOOL WINAPI CryptAcquireCertificatePrivateKey(PCCERT_CONTEXT pCert,
+     else if (dwFlags & CRYPT_ACQUIRE_CACHE_FLAG)
+         cache = TRUE;
+     *phCryptProv = 0;
+-    if (cache)
++    if (cache || (dwFlags & CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG))
+     {
+         size = sizeof(keyContext);
+         ret = CertGetCertificateContextProperty(pCert, CERT_KEY_CONTEXT_PROP_ID,
+          &keyContext, &size);
+         if (ret)
+         {
+-            *phCryptProv = keyContext.hCryptProv;
+-            if (pdwKeySpec)
+-                *pdwKeySpec = keyContext.dwKeySpec;
+-            if (pfCallerFreeProv)
+-                *pfCallerFreeProv = FALSE;
++            if ((dwFlags & CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG) &&
++                keyContext.dwKeySpec != CERT_NCRYPT_KEY_SPEC)
++                ret = FALSE;
++            else
++            {
++                *phCryptProv = keyContext.hCryptProv;
++                if (pdwKeySpec)
++                    *pdwKeySpec = keyContext.dwKeySpec;
++                if (pfCallerFreeProv)
++                    *pfCallerFreeProv = cache ? FALSE : TRUE;
++            }
+         }
+     }
++    if (dwFlags & CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG)
++    {
++        if (!ret) SetLastError(CRYPT_E_NO_KEY_PROPERTY);
++        CryptMemFree(info);
++        if (cert_in_store)
++            CertFreeCertificateContext(cert_in_store);
++        return ret;
++    }
+     if (!*phCryptProv)
+     {
+         ret = CRYPT_AcquirePrivateKeyFromProvInfo(pCert, dwFlags, info,
+@@ -3715,6 +3777,41 @@ typedef RPC_STATUS (RPC_ENTRY *UuidCreateFunc)(UUID *);
+ typedef RPC_STATUS (RPC_ENTRY *UuidToStringFunc)(UUID *, unsigned char **);
+ typedef RPC_STATUS (RPC_ENTRY *RpcStringFreeFunc)(unsigned char **);
+ 
++WCHAR *CRYPT32_AllocateUniqueContainerName(void)
++{
++    WCHAR *ret = NULL;
++    HMODULE rpcrt = LoadLibraryW(L"rpcrt4");
++
++    if (rpcrt)
++    {
++        UuidCreateFunc uuidCreate = (UuidCreateFunc)GetProcAddress(rpcrt, "UuidCreate");
++        UuidToStringFunc uuidToString = (UuidToStringFunc)GetProcAddress(rpcrt, "UuidToStringW");
++        RpcStringFreeFunc rpcStringFree = (RpcStringFreeFunc)GetProcAddress(rpcrt, "RpcStringFreeW");
++
++        if (uuidCreate && uuidToString && rpcStringFree)
++        {
++            UUID uuid;
++            RPC_STATUS status = uuidCreate(&uuid);
++
++            if (status == RPC_S_OK || status == RPC_S_UUID_LOCAL_ONLY)
++            {
++                unsigned char *uuidStr;
++
++                status = uuidToString(&uuid, &uuidStr);
++                if (status == RPC_S_OK)
++                {
++                    WCHAR *str = (WCHAR *)uuidStr;
++                    if ((ret = CryptMemAlloc((lstrlenW(str) + 1) * sizeof(WCHAR))))
++                        lstrcpyW(ret, str);
++                    rpcStringFree(&uuidStr);
++                }
++            }
++        }
++        FreeLibrary(rpcrt);
++    }
++    return ret;
++}
++
+ static HCRYPTPROV CRYPT_CreateKeyProv(void)
+ {
+     HCRYPTPROV hProv = 0;
+diff --git a/dlls/crypt32/crypt32_private.h b/dlls/crypt32/crypt32_private.h
+--- a/dlls/crypt32/crypt32_private.h
++++ b/dlls/crypt32/crypt32_private.h
+@@ -22,6 +22,7 @@
+ #include "wine/list.h"
+ #include "wine/unixlib.h"
+ 
++WCHAR *CRYPT32_AllocateUniqueContainerName(void);
+ BOOL CNG_ImportPubKey(CERT_PUBLIC_KEY_INFO *pubKeyInfo, BCRYPT_KEY_HANDLE *key);
+ BOOL cng_prepare_signature(const char *alg_oid, BYTE *encoded_sig, DWORD encoded_sig_len,
+     BYTE **sig_value, DWORD *sig_len);
+@@ -512,6 +513,17 @@ struct enum_root_certs_params
+     DWORD *needed;
+ };
+ 
++struct export_cert_store_params
++{
++    const BYTE *cert_data;
++    DWORD       cert_size;
++    const BYTE *key_blob;
++    DWORD       key_blob_size;
++    const WCHAR *password;
++    BYTE        *pfx_data;
++    DWORD       *pfx_size;
++};
++
+ enum unix_funcs
+ {
+     unix_process_attach,
+@@ -521,6 +533,7 @@ enum unix_funcs
+     unix_import_store_cert,
+     unix_close_cert_store,
+     unix_enum_root_certs,
++    unix_export_cert_store,
+     unix_funcs_count,
+ };
+ 
+diff --git a/dlls/crypt32/pfx.c b/dlls/crypt32/pfx.c
+--- a/dlls/crypt32/pfx.c
++++ b/dlls/crypt32/pfx.c
+@@ -23,6 +23,8 @@
+ #include "windef.h"
+ #include "winbase.h"
+ #include "wincrypt.h"
++#include "bcrypt.h"
++#include "ncrypt.h"
+ #include "snmp.h"
+ #include "crypt32_private.h"
+ 
+@@ -37,20 +39,20 @@ static HCRYPTPROV import_key( cert_store_data_t data, DWORD flags )
+     DWORD size, acquire_flags;
+     void *key;
+     struct import_store_key_params params = { data, NULL, &size };
++    WCHAR *container = CRYPT32_AllocateUniqueContainerName();
+ 
+-    if (CRYPT32_CALL( import_store_key, &params ) != STATUS_BUFFER_TOO_SMALL) return 0;
++    if (!container) return 0;
+ 
++    if (CRYPT32_CALL( import_store_key, &params ) != STATUS_BUFFER_TOO_SMALL) goto done;
++
++    /* Use a unique container and the AES provider: newer .NET expects SHA-2
++     * signatures from imported keys, and a shared default container would let
++     * a later PFX import overwrite an earlier import's private key. */
+     acquire_flags = (flags & CRYPT_MACHINE_KEYSET) | CRYPT_NEWKEYSET;
+-    if (!CryptAcquireContextW( &prov, NULL, MS_ENHANCED_PROV_W, PROV_RSA_FULL, acquire_flags ))
++    if (!CryptAcquireContextW( &prov, container, MS_ENH_RSA_AES_PROV_W, PROV_RSA_AES, acquire_flags ))
+     {
+-        if (GetLastError() != NTE_EXISTS) return 0;
+-
+-        acquire_flags &= ~CRYPT_NEWKEYSET;
+-        if (!CryptAcquireContextW( &prov, NULL, MS_ENHANCED_PROV_W, PROV_RSA_FULL, acquire_flags ))
+-        {
+-            WARN( "CryptAcquireContextW failed %08lx\n", GetLastError() );
+-            return 0;
+-        }
++        WARN( "CryptAcquireContextW failed %08lx\n", GetLastError() );
++        goto done;
+     }
+ 
+     params.buf = key = CryptMemAlloc( size );
+@@ -59,21 +61,16 @@ static HCRYPTPROV import_key( cert_store_data_t data, DWORD flags )
+     {
+         WARN( "CryptImportKey failed %08lx\n", GetLastError() );
+         CryptReleaseContext( prov, 0 );
++        prov = 0;
+         CryptMemFree( key );
+-        return 0;
++        goto done;
+     }
+     CryptDestroyKey( cryptkey );
+     CryptMemFree( key );
+-    return prov;
+-}
+ 
+-static BOOL set_key_context( const void *ctx, HCRYPTPROV prov )
+-{
+-    CERT_KEY_CONTEXT key_ctx;
+-    key_ctx.cbSize     = sizeof(key_ctx);
+-    key_ctx.hCryptProv = prov;
+-    key_ctx.dwKeySpec  = AT_KEYEXCHANGE;
+-    return CertSetCertificateContextProperty( ctx, CERT_KEY_CONTEXT_PROP_ID, 0, &key_ctx );
++done:
++    CryptMemFree( container );
++    return prov;
+ }
+ 
+ static WCHAR *get_provider_property( HCRYPTPROV prov, DWORD prop_id, DWORD *len )
+@@ -121,14 +118,23 @@ static BOOL set_key_prov_info( const void *ctx, HCRYPTPROV prov )
+     prov_info->pwszProvName = ptr;
+     lstrcpyW( prov_info->pwszProvName, name );
+ 
+-    size = sizeof(prov_info->dwProvType);
+-    CryptGetProvParam( prov, PP_PROVTYPE, (BYTE *)&prov_info->dwProvType, &size, 0 );
++    /* rsaenh reports PROV_RSA_FULL for every personality, but an AES provider
++     * container must be referenced with its real provider type so callers can
++     * reopen it with CryptAcquireContext.  The imported key is installed as the
++     * key exchange key. */
++    if (!wcscmp( prov_info->pwszProvName, MS_ENH_RSA_AES_PROV_W ) ||
++        !wcscmp( prov_info->pwszProvName, MS_ENH_RSA_AES_PROV_XP_W ))
++        prov_info->dwProvType = PROV_RSA_AES;
++    else
++    {
++        size = sizeof(prov_info->dwProvType);
++        CryptGetProvParam( prov, PP_PROVTYPE, (BYTE *)&prov_info->dwProvType, &size, 0 );
++    }
+ 
+     prov_info->dwFlags     = 0;
+     prov_info->cProvParam  = 0;
+     prov_info->rgProvParam = NULL;
+-    size = sizeof(prov_info->dwKeySpec);
+-    CryptGetProvParam( prov, PP_KEYSPEC, (BYTE *)&prov_info->dwKeySpec, &size, 0 );
++    prov_info->dwKeySpec   = AT_KEYEXCHANGE;
+ 
+     ret = CertSetCertificateContextProperty( ctx, CERT_KEY_PROV_INFO_PROP_ID, 0, prov_info );
+ 
+@@ -188,16 +194,10 @@ HCERTSTORE WINAPI PFXImportCertStore( CRYPT_DATA_BLOB *pfx, const WCHAR *passwor
+             WARN( "CertCreateContext failed %08lx\n", GetLastError() );
+             goto error;
+         }
+-        if (flags & PKCS12_NO_PERSIST_KEY)
+-        {
+-            if (!set_key_context( ctx, prov ))
+-            {
+-                WARN( "failed to set context property %08lx\n", GetLastError() );
+-                CertFreeCertificateContext( ctx );
+-                goto error;
+-            }
+-        }
+-        else if (!set_key_prov_info( ctx, prov ))
++        /* Always use KEY_PROV_INFO.  .NET's GetPrivateKeyCsp() needs it to
++         * recover a CAPI key, including for EphemeralKeySet imports (which
++         * ask for PKCS12_NO_PERSIST_KEY) after ONLY_NCRYPT fails. */
++        if (!set_key_prov_info( ctx, prov ))
+         {
+             WARN( "failed to set provider info property %08lx\n", GetLastError() );
+             CertFreeCertificateContext( ctx );
+@@ -235,9 +235,253 @@ BOOL WINAPI PFXExportCertStore( HCERTSTORE store, CRYPT_DATA_BLOB *pfx, const WC
+     return PFXExportCertStoreEx( store, pfx, password, NULL, flags );
+ }
+ 
++static void reverse_bytes( const BYTE *src, BYTE *dst, DWORD len )
++{
++    DWORD i;
++    for (i = 0; i < len; i++) dst[i] = src[len - i - 1];
++}
++
++static BYTE *export_capi_key( HCRYPTPROV prov, DWORD key_spec, DWORD *out_size )
++{
++    HCRYPTKEY hkey;
++    BYTE *capi_blob = NULL, *bcrypt_blob = NULL;
++    DWORD capi_size, bitlen, mod_len, prime_len, pos, out_pos;
++    BLOBHEADER *hdr;
++    RSAPUBKEY *rsakey;
++    BCRYPT_RSAKEY_BLOB *rsa_hdr;
++
++    if (!CryptGetUserKey( prov, key_spec, &hkey ))
++    {
++        WARN( "CryptGetUserKey failed %08lx\n", GetLastError() );
++        return NULL;
++    }
++
++    /* Query size. */
++    capi_size = 0;
++    if (!CryptExportKey( hkey, 0, PRIVATEKEYBLOB, 0, NULL, &capi_size ))
++    {
++        WARN( "CryptExportKey size query failed %08lx\n", GetLastError() );
++        CryptDestroyKey( hkey );
++        return NULL;
++    }
++
++    capi_blob = CryptMemAlloc( capi_size );
++    if (!capi_blob)
++    {
++        CryptDestroyKey( hkey );
++        return NULL;
++    }
++
++    if (!CryptExportKey( hkey, 0, PRIVATEKEYBLOB, 0, capi_blob, &capi_size ))
++    {
++        WARN( "CryptExportKey failed %08lx\n", GetLastError() );
++        CryptMemFree( capi_blob );
++        CryptDestroyKey( hkey );
++        return NULL;
++    }
++    CryptDestroyKey( hkey );
++
++    hdr = (BLOBHEADER *)capi_blob;
++    rsakey = (RSAPUBKEY *)(hdr + 1);
++    bitlen = rsakey->bitlen;
++    mod_len = bitlen / 8;
++    prime_len = bitlen / 16;
++
++    /* Build BCRYPT_RSAFULLPRIVATE_BLOB. */
++    *out_size = sizeof(BCRYPT_RSAKEY_BLOB) + sizeof(rsakey->pubexp) + mod_len * 2 + prime_len * 5;
++    bcrypt_blob = CryptMemAlloc( *out_size );
++    if (!bcrypt_blob)
++    {
++        CryptMemFree( capi_blob );
++        return NULL;
++    }
++
++    rsa_hdr = (BCRYPT_RSAKEY_BLOB *)bcrypt_blob;
++    rsa_hdr->Magic = BCRYPT_RSAFULLPRIVATE_MAGIC;
++    rsa_hdr->BitLength = bitlen;
++    rsa_hdr->cbPublicExp = sizeof(rsakey->pubexp);
++    rsa_hdr->cbModulus = mod_len;
++    rsa_hdr->cbPrime1 = prime_len;
++    rsa_hdr->cbPrime2 = prime_len;
++
++    out_pos = sizeof(BCRYPT_RSAKEY_BLOB);
++    /* PublicExp (big-endian). */
++    reverse_bytes( (const BYTE *)&rsakey->pubexp, bcrypt_blob + out_pos, sizeof(rsakey->pubexp) );
++    out_pos += sizeof(rsakey->pubexp);
++
++    /* CAPI data starts after BLOBHEADER + RSAPUBKEY. */
++    pos = sizeof(BLOBHEADER) + sizeof(RSAPUBKEY);
++
++    /* Modulus */
++    reverse_bytes( capi_blob + pos, bcrypt_blob + out_pos, mod_len );
++    pos += mod_len; out_pos += mod_len;
++    /* Prime1 */
++    reverse_bytes( capi_blob + pos, bcrypt_blob + out_pos, prime_len );
++    pos += prime_len; out_pos += prime_len;
++    /* Prime2 */
++    reverse_bytes( capi_blob + pos, bcrypt_blob + out_pos, prime_len );
++    pos += prime_len; out_pos += prime_len;
++    /* Exponent1 */
++    reverse_bytes( capi_blob + pos, bcrypt_blob + out_pos, prime_len );
++    pos += prime_len; out_pos += prime_len;
++    /* Exponent2 */
++    reverse_bytes( capi_blob + pos, bcrypt_blob + out_pos, prime_len );
++    pos += prime_len; out_pos += prime_len;
++    /* Coefficient */
++    reverse_bytes( capi_blob + pos, bcrypt_blob + out_pos, prime_len );
++    pos += prime_len; out_pos += prime_len;
++    /* PrivateExponent */
++    reverse_bytes( capi_blob + pos, bcrypt_blob + out_pos, mod_len );
++
++    CryptMemFree( capi_blob );
++    return bcrypt_blob;
++}
++
+ BOOL WINAPI PFXExportCertStoreEx( HCERTSTORE store, CRYPT_DATA_BLOB *pfx, const WCHAR *password, void *reserved,
+                                   DWORD flags )
+ {
+-    FIXME( "(%p, %p, %p, %p, %08lx): stub\n", store, pfx, password, reserved, flags );
+-    return FALSE;
++    const CERT_CONTEXT *cert;
++    CERT_KEY_CONTEXT key_ctx;
++    struct export_cert_store_params params;
++    DWORD key_ctx_size, key_blob_size;
++    HCRYPTPROV prov_info_prov = 0;
++    BYTE *key_blob = NULL;
++    SECURITY_STATUS sec_status;
++    NTSTATUS status;
++    BOOL ret = FALSE;
++
++    TRACE( "(%p, %p, %p, %p, %08lx)\n", store, pfx, password, reserved, flags );
++
++    if (!store || !pfx)
++    {
++        SetLastError( ERROR_INVALID_PARAMETER );
++        return FALSE;
++    }
++
++    /* Find the first certificate in the store (may be NULL for empty stores). */
++    cert = CertEnumCertificatesInStore( store, NULL );
++
++    /* Get the private key if EXPORT_PRIVATE_KEYS is requested. */
++    if (cert && (flags & EXPORT_PRIVATE_KEYS))
++    {
++        key_ctx_size = sizeof(key_ctx);
++        if (!CertGetCertificateContextProperty( cert, CERT_KEY_CONTEXT_PROP_ID, &key_ctx, &key_ctx_size ))
++        {
++            DWORD info_size = 0;
++            CRYPT_KEY_PROV_INFO *info = NULL;
++
++            /* Persisted keys, e.g. those attached by .NET CopyWithPersistedCapiKey,
++             * only have KEY_PROV_INFO.  Resolve it to the CSP container and export
++             * from there, like Windows does. */
++            if (CertGetCertificateContextProperty( cert, CERT_KEY_PROV_INFO_PROP_ID, NULL, &info_size ) &&
++                (info = CryptMemAlloc( info_size )) &&
++                CertGetCertificateContextProperty( cert, CERT_KEY_PROV_INFO_PROP_ID, info, &info_size ))
++            {
++                DWORD ctx_flags = info->dwFlags & CRYPT_MACHINE_KEYSET, spec = info->dwKeySpec;
++
++                if (!CryptAcquireContextW( &prov_info_prov, info->pwszContainerName,
++                                           info->pwszProvName, info->dwProvType, ctx_flags ))
++                    CryptAcquireContextW( &prov_info_prov, info->pwszContainerName,
++                                          info->pwszProvName, info->dwProvType,
++                                          ctx_flags | CRYPT_MACHINE_KEYSET );
++                if (prov_info_prov && spec != AT_KEYEXCHANGE && spec != AT_SIGNATURE)
++                    spec = AT_KEYEXCHANGE;
++                if (prov_info_prov && (spec == AT_KEYEXCHANGE || spec == AT_SIGNATURE))
++                    key_blob = export_capi_key( prov_info_prov, spec, &key_blob_size );
++                if (!prov_info_prov)
++                {
++                    WARN( "CryptAcquireContext from prov info failed %08lx\n", GetLastError() );
++                    CryptMemFree( info );
++                    SetLastError( NTE_NOT_FOUND );
++                    CertFreeCertificateContext( cert );
++                    return FALSE;
++                }
++            }
++            CryptMemFree( info );
++            if (!key_blob)
++            {
++                WARN( "no key context on certificate, error %08lx\n", GetLastError() );
++                if (flags & REPORT_NOT_ABLE_TO_EXPORT_PRIVATE_KEY)
++                {
++                    SetLastError( NTE_NOT_FOUND );
++                    if (prov_info_prov) CryptReleaseContext( prov_info_prov, 0 );
++                    CertFreeCertificateContext( cert );
++                    return FALSE;
++                }
++            }
++        }
++        else if (key_ctx.dwKeySpec == CERT_NCRYPT_KEY_SPEC)
++        {
++            /* Query key blob size first. */
++            sec_status = NCryptExportKey( key_ctx.hNCryptKey, 0, BCRYPT_RSAFULLPRIVATE_BLOB, NULL,
++                                          NULL, 0, &key_blob_size, 0 );
++            if (sec_status)
++            {
++                WARN( "NCryptExportKey size query failed %08lx\n", sec_status );
++                SetLastError( sec_status );
++                CertFreeCertificateContext( cert );
++                return FALSE;
++            }
++
++            key_blob = CryptMemAlloc( key_blob_size );
++            if (!key_blob)
++            {
++                SetLastError( ERROR_OUTOFMEMORY );
++                CertFreeCertificateContext( cert );
++                return FALSE;
++            }
++
++            sec_status = NCryptExportKey( key_ctx.hNCryptKey, 0, BCRYPT_RSAFULLPRIVATE_BLOB, NULL,
++                                          key_blob, key_blob_size, &key_blob_size, 0 );
++            if (sec_status)
++            {
++                WARN( "NCryptExportKey failed %08lx\n", sec_status );
++                SetLastError( sec_status );
++                CryptMemFree( key_blob );
++                CertFreeCertificateContext( cert );
++                return FALSE;
++            }
++        }
++        else if (key_ctx.dwKeySpec == AT_KEYEXCHANGE || key_ctx.dwKeySpec == AT_SIGNATURE)
++        {
++            key_blob = export_capi_key( key_ctx.hCryptProv, key_ctx.dwKeySpec, &key_blob_size );
++            if (!key_blob)
++            {
++                WARN( "failed to export CAPI key\n" );
++                if (flags & REPORT_NOT_ABLE_TO_EXPORT_PRIVATE_KEY)
++                {
++                    SetLastError( NTE_NOT_FOUND );
++                    CertFreeCertificateContext( cert );
++                    return FALSE;
++                }
++            }
++        }
++        else
++        {
++            FIXME( "dwKeySpec %lu not supported\n", key_ctx.dwKeySpec );
++            if (flags & REPORT_NOT_ABLE_TO_EXPORT_PRIVATE_KEY)
++            {
++                SetLastError( NTE_NOT_FOUND );
++                CertFreeCertificateContext( cert );
++                return FALSE;
++            }
++        }
++    }
++
++    params.cert_data     = cert ? cert->pbCertEncoded : NULL;
++    params.cert_size     = cert ? cert->cbCertEncoded : 0;
++    params.key_blob      = key_blob;
++    params.key_blob_size = key_blob ? key_blob_size : 0;
++    params.password      = password;
++    params.pfx_data      = pfx->pbData;
++    params.pfx_size      = &pfx->cbData;
++    status = CRYPT32_CALL( export_cert_store, &params );
++    if (status && status != STATUS_BUFFER_TOO_SMALL) WARN( "unix export_cert_store failed %08lx\n", status );
++    else if (!status) ret = TRUE;
++
++    if (prov_info_prov) CryptReleaseContext( prov_info_prov, 0 );
++    CryptMemFree( key_blob );
++    CertFreeCertificateContext( cert );
++    SetLastError( RtlNtStatusToDosError( status ) );
++    return ret;
+ }
+diff --git a/dlls/crypt32/unixlib.c b/dlls/crypt32/unixlib.c
+--- a/dlls/crypt32/unixlib.c
++++ b/dlls/crypt32/unixlib.c
+@@ -66,13 +66,33 @@ MAKE_FUNCPTR(gnutls_global_init);
+ MAKE_FUNCPTR(gnutls_global_set_log_function);
+ MAKE_FUNCPTR(gnutls_global_set_log_level);
+ MAKE_FUNCPTR(gnutls_perror);
++MAKE_FUNCPTR(gnutls_pkcs12_bag_deinit);
++MAKE_FUNCPTR(gnutls_pkcs12_bag_decrypt);
++MAKE_FUNCPTR(gnutls_pkcs12_bag_get_count);
++MAKE_FUNCPTR(gnutls_pkcs12_bag_get_data);
++MAKE_FUNCPTR(gnutls_pkcs12_bag_get_type);
++MAKE_FUNCPTR(gnutls_pkcs12_bag_init);
++MAKE_FUNCPTR(gnutls_pkcs12_bag_set_crt);
++MAKE_FUNCPTR(gnutls_pkcs12_bag_set_privkey);
+ MAKE_FUNCPTR(gnutls_pkcs12_deinit);
++MAKE_FUNCPTR(gnutls_pkcs12_export2);
++MAKE_FUNCPTR(gnutls_pkcs12_generate_mac2);
++MAKE_FUNCPTR(gnutls_pkcs12_get_bag);
+ MAKE_FUNCPTR(gnutls_pkcs12_import);
+ MAKE_FUNCPTR(gnutls_pkcs12_init);
++MAKE_FUNCPTR(gnutls_pkcs12_set_bag);
+ MAKE_FUNCPTR(gnutls_pkcs12_simple_parse);
++MAKE_FUNCPTR(gnutls_pkcs12_verify_mac);
++MAKE_FUNCPTR(gnutls_x509_crt_deinit);
+ MAKE_FUNCPTR(gnutls_x509_crt_export);
++MAKE_FUNCPTR(gnutls_x509_crt_import);
++MAKE_FUNCPTR(gnutls_x509_crt_init);
++MAKE_FUNCPTR(gnutls_x509_privkey_deinit);
+ MAKE_FUNCPTR(gnutls_x509_privkey_export_rsa_raw2);
+ MAKE_FUNCPTR(gnutls_x509_privkey_get_pk_algorithm2);
++MAKE_FUNCPTR(gnutls_x509_privkey_import_pkcs8);
++MAKE_FUNCPTR(gnutls_x509_privkey_import_rsa_raw);
++MAKE_FUNCPTR(gnutls_x509_privkey_init);
+ #undef MAKE_FUNCPTR
+ 
+ static void gnutls_log( int level, const char *msg )
+@@ -126,13 +146,33 @@ static NTSTATUS process_attach( void *args )
+     LOAD_FUNCPTR(gnutls_global_set_log_function)
+     LOAD_FUNCPTR(gnutls_global_set_log_level)
+     LOAD_FUNCPTR(gnutls_perror)
++    LOAD_FUNCPTR(gnutls_pkcs12_bag_deinit)
++    LOAD_FUNCPTR(gnutls_pkcs12_bag_decrypt)
++    LOAD_FUNCPTR(gnutls_pkcs12_bag_get_count)
++    LOAD_FUNCPTR(gnutls_pkcs12_bag_get_data)
++    LOAD_FUNCPTR(gnutls_pkcs12_bag_get_type)
++    LOAD_FUNCPTR(gnutls_pkcs12_bag_init)
++    LOAD_FUNCPTR(gnutls_pkcs12_bag_set_crt)
++    LOAD_FUNCPTR(gnutls_pkcs12_bag_set_privkey)
+     LOAD_FUNCPTR(gnutls_pkcs12_deinit)
++    LOAD_FUNCPTR(gnutls_pkcs12_export2)
++    LOAD_FUNCPTR(gnutls_pkcs12_generate_mac2)
++    LOAD_FUNCPTR(gnutls_pkcs12_get_bag)
+     LOAD_FUNCPTR(gnutls_pkcs12_import)
+     LOAD_FUNCPTR(gnutls_pkcs12_init)
++    LOAD_FUNCPTR(gnutls_pkcs12_set_bag)
+     LOAD_FUNCPTR(gnutls_pkcs12_simple_parse)
++    LOAD_FUNCPTR(gnutls_pkcs12_verify_mac)
++    LOAD_FUNCPTR(gnutls_x509_crt_deinit)
+     LOAD_FUNCPTR(gnutls_x509_crt_export)
++    LOAD_FUNCPTR(gnutls_x509_crt_import)
++    LOAD_FUNCPTR(gnutls_x509_crt_init)
++    LOAD_FUNCPTR(gnutls_x509_privkey_deinit)
+     LOAD_FUNCPTR(gnutls_x509_privkey_export_rsa_raw2)
+     LOAD_FUNCPTR(gnutls_x509_privkey_get_pk_algorithm2)
++    LOAD_FUNCPTR(gnutls_x509_privkey_import_pkcs8)
++    LOAD_FUNCPTR(gnutls_x509_privkey_import_rsa_raw)
++    LOAD_FUNCPTR(gnutls_x509_privkey_init)
+ #undef LOAD_FUNCPTR
+ 
+     if ((ret = pgnutls_global_init()) != GNUTLS_E_SUCCESS)
+@@ -285,16 +325,139 @@ static char *password_to_ascii( const WCHAR *str )
+     return ret;
+ }
+ 
++static int parse_bag_datum( gnutls_pkcs12_bag_t bag, unsigned int index, const char *pwd,
++        gnutls_x509_crt_t *certs, unsigned int *cert_count,
++        gnutls_x509_privkey_t *key )
++{
++    gnutls_datum_t data;
++    int type = pgnutls_pkcs12_bag_get_type( bag, index );
++
++    if (pgnutls_pkcs12_bag_get_data( bag, index, &data ) < 0) return -1;
++
++    switch (type)
++    {
++    case GNUTLS_BAG_CERTIFICATE:
++    {
++        gnutls_x509_crt_t crt;
++
++        if (pgnutls_x509_crt_init( &crt ) < 0) return -1;
++        if (pgnutls_x509_crt_import( crt, &data, GNUTLS_X509_FMT_DER ) < 0)
++        {
++            pgnutls_x509_crt_deinit( crt );
++            return -1;
++        }
++        certs[(*cert_count)++] = crt;
++        break;
++    }
++    case GNUTLS_BAG_PKCS8_ENCRYPTED_KEY:
++    case GNUTLS_BAG_PKCS8_KEY:
++        if (*key) break; /* already found a key */
++        if (pgnutls_x509_privkey_init( key ) < 0) return -1;
++        if (pgnutls_x509_privkey_import_pkcs8( *key, &data, GNUTLS_X509_FMT_DER, pwd,
++                type == GNUTLS_BAG_PKCS8_KEY ? GNUTLS_PKCS_PLAIN : 0 ) < 0)
++        {
++            pgnutls_x509_privkey_deinit( *key );
++            *key = NULL;
++            return -1;
++        }
++        break;
++    }
++    return 0;
++}
++
++static int parse_pkcs12_bag( gnutls_pkcs12_t p12, unsigned int index, const char *pwd,
++        gnutls_x509_crt_t *certs, unsigned int *cert_count,
++        gnutls_x509_privkey_t *key )
++{
++    gnutls_pkcs12_bag_t bag;
++    unsigned int j, bag_count;
++    int ret = -1;
++
++    if (pgnutls_pkcs12_bag_init( &bag ) < 0) return -1;
++    if (pgnutls_pkcs12_get_bag( p12, index, bag ) < 0) goto done;
++
++    if (pgnutls_pkcs12_bag_get_type( bag, 0 ) == GNUTLS_BAG_ENCRYPTED
++        && pgnutls_pkcs12_bag_decrypt( bag, pwd ) < 0)
++        goto done;
++
++    bag_count = pgnutls_pkcs12_bag_get_count( bag );
++    for (j = 0; j < bag_count; j++)
++        if (parse_bag_datum( bag, j, pwd, certs, cert_count, key ) < 0) goto done;
++
++    ret = 0;
++done:
++    pgnutls_pkcs12_bag_deinit( bag );
++    return ret;
++}
++
++static NTSTATUS parse_pkcs12_bags( gnutls_pkcs12_t p12, const char *pwd,
++        gnutls_x509_crt_t **certs_ret, unsigned int *cert_count_ret,
++        gnutls_x509_privkey_t *key_ret )
++{
++    gnutls_x509_privkey_t key = NULL;
++    gnutls_x509_crt_t *certs = NULL;
++    unsigned int i, bag_count, total_items = 0, cert_count = 0;
++    NTSTATUS status = STATUS_INVALID_PARAMETER;
++
++    for (i = 0; ; i++)
++    {
++        gnutls_pkcs12_bag_t bag;
++        int count;
++
++        if (pgnutls_pkcs12_bag_init( &bag ) < 0) goto error;
++        if (pgnutls_pkcs12_get_bag( p12, i, bag ) < 0)
++        {
++            pgnutls_pkcs12_bag_deinit( bag );
++            break;
++        }
++        if (pgnutls_pkcs12_bag_get_type( bag, 0 ) == GNUTLS_BAG_ENCRYPTED
++            && pgnutls_pkcs12_bag_decrypt( bag, pwd ) < 0)
++        {
++            pgnutls_pkcs12_bag_deinit( bag );
++            goto error;
++        }
++
++        count = pgnutls_pkcs12_bag_get_count( bag );
++        pgnutls_pkcs12_bag_deinit( bag );
++        if (count < 0) goto error;
++        total_items += count;
++    }
++    bag_count = i;
++
++    if (!total_items) goto error;
++    if (!(certs = malloc( total_items * sizeof(*certs) )))
++    {
++        status = STATUS_NO_MEMORY;
++        goto error;
++    }
++
++    for (i = 0; i < bag_count; i++)
++        if (parse_pkcs12_bag( p12, i, pwd, certs, &cert_count, &key ) < 0) goto error;
++
++    if (!cert_count) goto error;
++
++    *certs_ret = certs;
++    *cert_count_ret = cert_count;
++    *key_ret = key;
++    return STATUS_SUCCESS;
++
++error:
++    for (i = 0; i < cert_count; i++) pgnutls_x509_crt_deinit( certs[i] );
++    free( certs );
++    if (key) pgnutls_x509_privkey_deinit( key );
++    return status;
++}
++
+ static NTSTATUS open_cert_store( void *args )
+ {
+     struct open_cert_store_params *params = args;
+-    gnutls_pkcs12_t p12;
++    gnutls_pkcs12_t p12 = NULL;
+     gnutls_datum_t pfx_data;
+-    gnutls_x509_privkey_t key;
+-    gnutls_x509_crt_t *chain;
+-    unsigned int chain_len;
+-    unsigned int bitlen;
++    gnutls_x509_privkey_t key = NULL;
++    gnutls_x509_crt_t *certs = NULL;
++    unsigned int i, cert_count = 0, bitlen = 0;
+     char *pwd = NULL;
++    NTSTATUS status;
+     int ret;
+     struct cert_store_data *store_data;
+ 
+@@ -306,36 +469,44 @@ static NTSTATUS open_cert_store( void *args )
+     pfx_data.data = params->pfx->pbData;
+     pfx_data.size = params->pfx->cbData;
+     if ((ret = pgnutls_pkcs12_import( p12, &pfx_data, GNUTLS_X509_FMT_DER, 0 )) < 0) goto error;
++    if ((ret = pgnutls_pkcs12_verify_mac( p12, pwd ? pwd : "" )) < 0) goto error;
+ 
+-    if ((ret = pgnutls_pkcs12_simple_parse( p12, pwd ? pwd : "", &key, &chain, &chain_len, NULL, NULL, NULL, 0 )) < 0)
+-        goto error;
+-
+-    if ((ret = pgnutls_x509_privkey_get_pk_algorithm2( key, &bitlen )) < 0)
+-        goto error;
+-
+-    free( pwd );
++    status = parse_pkcs12_bags( p12, pwd ? pwd : "", &certs, &cert_count, &key );
++    if (status) goto done;
+ 
+-    if (ret != GNUTLS_PK_RSA)
++    if (key)
+     {
+-        FIXME( "key algorithm %u not supported\n", ret );
+-        pgnutls_pkcs12_deinit( p12 );
+-        return STATUS_INVALID_PARAMETER;
++        if ((ret = pgnutls_x509_privkey_get_pk_algorithm2( key, &bitlen )) < 0) goto error;
++
++        if (ret != GNUTLS_PK_RSA)
++        {
++            FIXME( "key algorithm %u not supported\n", ret );
++            status = STATUS_INVALID_PARAMETER;
++            goto done;
++        }
+     }
+ 
+     store_data = malloc( sizeof(*store_data) );
+     store_data->p12 = p12;
+     store_data->key = key;
+-    store_data->chain = chain;
+-    store_data->key_bitlen = bitlen;
+-    store_data->chain_len = chain_len;
++    store_data->chain = certs;
++    store_data->key_bitlen = key ? bitlen : 0;
++    store_data->chain_len = cert_count;
++
++    free( pwd );
+     *params->data_ret = (ULONG_PTR)store_data;
+     return STATUS_SUCCESS;
+ 
+ error:
+     pgnutls_perror( ret );
+-    pgnutls_pkcs12_deinit( p12 );
++    status = STATUS_INVALID_PARAMETER;
++done:
++    for (i = 0; i < cert_count; i++) pgnutls_x509_crt_deinit( certs[i] );
++    free( certs );
++    if (key) pgnutls_x509_privkey_deinit( key );
++    if (p12) pgnutls_pkcs12_deinit( p12 );
+     free( pwd );
+-    return STATUS_INVALID_PARAMETER;
++    return status;
+ }
+ 
+ static NTSTATUS import_store_cert( void *args )
+@@ -374,6 +545,189 @@ static NTSTATUS close_cert_store( void *args )
+     return STATUS_SUCCESS;
+ }
+ 
++/* GnuTLS randomizes the PBKDF2 salt length on each export, so the output size
++ * can differ between calls. The size query remembers its output, so that the
++ * export call that follows returns exactly the size that was reported. */
++static struct
++{
++    BYTE *data, *cert, *key;
++    DWORD size, cert_size, key_size;
++    char *pwd;
++} export_cache;
++
++static void export_cache_clear( void )
++{
++    free( export_cache.data );
++    free( export_cache.cert );
++    free( export_cache.key );
++    free( export_cache.pwd );
++    memset( &export_cache, 0, sizeof(export_cache) );
++}
++
++static BOOL export_cache_matches( const struct export_cert_store_params *params, const char *pwd )
++{
++    if (!export_cache.data) return FALSE;
++    if (export_cache.cert_size != params->cert_size || export_cache.key_size != params->key_blob_size) return FALSE;
++    if (params->cert_size && memcmp( export_cache.cert, params->cert_data, params->cert_size )) return FALSE;
++    if (params->key_blob_size && memcmp( export_cache.key, params->key_blob, params->key_blob_size )) return FALSE;
++    return !strcmp( export_cache.pwd ? export_cache.pwd : "", pwd ? pwd : "" );
++}
++
++static NTSTATUS export_cert_store( void *args )
++{
++    struct export_cert_store_params *params = args;
++    gnutls_pkcs12_t p12 = NULL;
++    gnutls_pkcs12_bag_t cert_bag = NULL, key_bag = NULL;
++    gnutls_x509_crt_t crt = NULL;
++    gnutls_x509_privkey_t key = NULL;
++    gnutls_datum_t out = { NULL, 0 };
++    char *pwd = NULL;
++    int ret;
++    NTSTATUS status = STATUS_INVALID_PARAMETER;
++
++    if (!libgnutls_handle) return STATUS_DLL_NOT_FOUND;
++
++    if (params->password && !(pwd = password_to_ascii( params->password )))
++        return STATUS_NO_MEMORY;
++
++    if (params->pfx_data && export_cache_matches( params, pwd ))
++    {
++        NTSTATUS cached_status = STATUS_SUCCESS;
++
++        if (*params->pfx_size < export_cache.size)
++        {
++            *params->pfx_size = export_cache.size;
++            cached_status = STATUS_BUFFER_TOO_SMALL;
++        }
++        else
++        {
++            memcpy( params->pfx_data, export_cache.data, export_cache.size );
++            *params->pfx_size = export_cache.size;
++            export_cache_clear();
++        }
++        free( pwd );
++        return cached_status;
++    }
++
++    /* Create cert bag (always initialized, even for empty stores). */
++    if ((ret = pgnutls_pkcs12_bag_init( &cert_bag )) < 0) goto error;
++
++    /* Import the certificate if provided. */
++    if (params->cert_data && params->cert_size)
++    {
++        if ((ret = pgnutls_x509_crt_init( &crt )) < 0) goto error;
++        {
++            gnutls_datum_t cert_datum = { (unsigned char *)params->cert_data, params->cert_size };
++            if ((ret = pgnutls_x509_crt_import( crt, &cert_datum, GNUTLS_X509_FMT_DER )) < 0) goto error;
++        }
++        if ((ret = pgnutls_pkcs12_bag_set_crt( cert_bag, crt )) < 0) goto error;
++    }
++
++    /* Import private key from BCRYPT_RSAKEY_BLOB if provided. */
++    if (params->key_blob && params->key_blob_size)
++    {
++        const BCRYPT_RSAKEY_BLOB *hdr = (const BCRYPT_RSAKEY_BLOB *)params->key_blob;
++        const BYTE *ptr = params->key_blob + sizeof(*hdr);
++        gnutls_datum_t m, e, d, p, q, u;
++
++        if (hdr->Magic != BCRYPT_RSAFULLPRIVATE_MAGIC)
++        {
++            WARN( "unexpected key blob magic %08lx\n", (unsigned long)hdr->Magic );
++            status = STATUS_INVALID_PARAMETER;
++            goto done;
++        }
++
++        /* Layout after header: PublicExp, Modulus, Prime1, Prime2, Exponent1, Exponent2, Coefficient, PrivateExponent */
++        e.data = (unsigned char *)ptr;                    e.size = hdr->cbPublicExp;
++        ptr += hdr->cbPublicExp;
++        m.data = (unsigned char *)ptr;                    m.size = hdr->cbModulus;
++        ptr += hdr->cbModulus;
++        p.data = (unsigned char *)ptr;                    p.size = hdr->cbPrime1;
++        ptr += hdr->cbPrime1;
++        q.data = (unsigned char *)ptr;                    q.size = hdr->cbPrime2;
++        ptr += hdr->cbPrime2;
++        /* Skip Exponent1 and Exponent2 - GnuTLS computes them. */
++        ptr += hdr->cbPrime1;  /* Exponent1 */
++        ptr += hdr->cbPrime2;  /* Exponent2 */
++        u.data = (unsigned char *)ptr;                    u.size = hdr->cbPrime1;
++        ptr += hdr->cbPrime1;
++        d.data = (unsigned char *)ptr;                    d.size = hdr->cbModulus;
++
++        if ((ret = pgnutls_x509_privkey_init( &key )) < 0) goto error;
++        if ((ret = pgnutls_x509_privkey_import_rsa_raw( key, &m, &e, &d, &p, &q, &u )) < 0)
++        {
++            pgnutls_x509_privkey_deinit( key );
++            key = NULL;
++            goto error;
++        }
++
++        /* Create key bag. */
++        if ((ret = pgnutls_pkcs12_bag_init( &key_bag )) < 0) goto error;
++        if ((ret = pgnutls_pkcs12_bag_set_privkey( key_bag, key, pwd ? pwd : "", 0 )) < 0) goto error;
++    }
++
++    /* Build PKCS#12. */
++    if ((ret = pgnutls_pkcs12_init( &p12 )) < 0) goto error;
++    if ((ret = pgnutls_pkcs12_set_bag( p12, cert_bag )) < 0) goto error;
++    if (key_bag)
++    {
++        if ((ret = pgnutls_pkcs12_set_bag( p12, key_bag )) < 0) goto error;
++    }
++
++    /* Generate MAC. */
++    if ((ret = pgnutls_pkcs12_generate_mac2( p12, GNUTLS_MAC_SHA256, pwd ? pwd : "" )) < 0) goto error;
++
++    /* Export. */
++    if ((ret = pgnutls_pkcs12_export2( p12, GNUTLS_X509_FMT_DER, &out )) < 0) goto error;
++
++    if (!params->pfx_data)
++    {
++        /* Size query: keep a copy of the exact output for the export call. */
++        export_cache_clear();
++        if ((export_cache.data = malloc( out.size )) &&
++            (!params->cert_size || (export_cache.cert = malloc( params->cert_size ))) &&
++            (!params->key_blob_size || (export_cache.key = malloc( params->key_blob_size ))) &&
++            (!pwd || (export_cache.pwd = strdup( pwd ))))
++        {
++            memcpy( export_cache.data, out.data, out.size );
++            export_cache.size = out.size;
++            if (params->cert_size) memcpy( export_cache.cert, params->cert_data, params->cert_size );
++            export_cache.cert_size = params->cert_size;
++            if (params->key_blob_size) memcpy( export_cache.key, params->key_blob, params->key_blob_size );
++            export_cache.key_size = params->key_blob_size;
++        }
++        else
++            export_cache_clear();
++        *params->pfx_size = out.size;
++        status = STATUS_SUCCESS;
++    }
++    else if (*params->pfx_size < out.size)
++    {
++        *params->pfx_size = out.size;
++        status = STATUS_BUFFER_TOO_SMALL;
++    }
++    else
++    {
++        memcpy( params->pfx_data, out.data, out.size );
++        *params->pfx_size = out.size;
++        status = STATUS_SUCCESS;
++    }
++    goto done;
++
++error:
++    pgnutls_perror( ret );
++    status = STATUS_INVALID_PARAMETER;
++done:
++    free( out.data );
++    if (p12) pgnutls_pkcs12_deinit( p12 );
++    if (key_bag) pgnutls_pkcs12_bag_deinit( key_bag );
++    if (cert_bag) pgnutls_pkcs12_bag_deinit( cert_bag );
++    if (key) pgnutls_x509_privkey_deinit( key );
++    if (crt) pgnutls_x509_crt_deinit( crt );
++    free( pwd );
++    return status;
++}
++
+ #else /* SONAME_LIBGNUTLS */
+ 
+ static NTSTATUS process_attach( void *args ) { return STATUS_SUCCESS; }
+@@ -382,6 +736,7 @@ static NTSTATUS open_cert_store( void *args ) { return STATUS_DLL_NOT_FOUND; }
+ static NTSTATUS import_store_key( void *args ) { return STATUS_DLL_NOT_FOUND; }
+ static NTSTATUS import_store_cert( void *args ) { return STATUS_DLL_NOT_FOUND; }
+ static NTSTATUS close_cert_store( void *args ) { return STATUS_DLL_NOT_FOUND; }
++static NTSTATUS export_cert_store( void *args ) { return STATUS_DLL_NOT_FOUND; }
+ 
+ #endif /* SONAME_LIBGNUTLS */
+ 
+@@ -713,6 +1068,7 @@ const unixlib_entry_t __wine_unix_call_funcs[] =
+     import_store_cert,
+     close_cert_store,
+     enum_root_certs,
++    export_cert_store,
+ };
+ 
+ C_ASSERT( ARRAYSIZE(__wine_unix_call_funcs) == unix_funcs_count );
+@@ -816,6 +1172,7 @@ const unixlib_entry_t __wine_unix_call_wow64_funcs[] =
+     wow64_import_store_cert,
+     close_cert_store,
+     wow64_enum_root_certs,
++    export_cert_store,
+ };
+ 
+ C_ASSERT( ARRAYSIZE(__wine_unix_call_wow64_funcs) == unix_funcs_count );
+diff --git a/include/wincrypt.h b/include/wincrypt.h
+--- a/include/wincrypt.h
++++ b/include/wincrypt.h
+@@ -219,9 +219,12 @@ typedef struct _CRYPT_KEY_PROV_INFO {
+ } CRYPT_KEY_PROV_INFO, *PCRYPT_KEY_PROV_INFO;
+ 
+ typedef struct _CERT_KEY_CONTEXT {
+-    DWORD      cbSize;
+-    HCRYPTPROV hCryptProv;
+-    DWORD      dwKeySpec;
++    DWORD cbSize;
++    union {
++        HCRYPTPROV        hCryptProv;
++        NCRYPT_KEY_HANDLE hNCryptKey;
++    } DUMMYUNIONNAME;
++    DWORD dwKeySpec;
+ } CERT_KEY_CONTEXT, *PCERT_KEY_CONTEXT;
+ 
+ typedef struct _CERT_PUBLIC_KEY_INFO {
+@@ -1942,6 +1945,7 @@ static const WCHAR MS_ENH_RSA_AES_PROV_XP_W[] = { 'M','i','c','r','o','s','o','f
+ /* Key Specs*/
+ #define AT_KEYEXCHANGE          1
+ #define AT_SIGNATURE            2
++#define CERT_NCRYPT_KEY_SPEC    0xffffffff
+ 
+ /* Provider Types */
+ #define PROV_RSA_FULL             1
+@@ -3466,6 +3470,10 @@ typedef struct _CTL_FIND_SUBJECT_PARA
+ #define CRYPT_ACQUIRE_USE_PROV_INFO_FLAG 0x00000002
+ #define CRYPT_ACQUIRE_COMPARE_KEY_FLAG   0x00000004
+ #define CRYPT_ACQUIRE_SILENT_FLAG        0x00000040
++#define CRYPT_ACQUIRE_NCRYPT_KEY_FLAGS_MASK  0x00070000
++#define CRYPT_ACQUIRE_ALLOW_NCRYPT_KEY_FLAG  0x00010000
++#define CRYPT_ACQUIRE_PREFER_NCRYPT_KEY_FLAG 0x00020000
++#define CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG   0x00040000
+ 
+ /* flags for CryptFindCertificateKeyProvInfo */
+ #define CRYPT_FIND_USER_KEYSET_FLAG    0x00000001
