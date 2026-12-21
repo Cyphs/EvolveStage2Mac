@@ -26,7 +26,7 @@ Checking it loaded, PlayStation controllers and uninstalling: [Troubleshooting](
 
 ## Limits
 
-- You may still get freezes or crashes, mostly in the Practice Range. MSync on or off may matter; worth trying both.
+- You may still get freezes or crashes, mostly in the Practice Range. The range freezes trace back to a bug in Wine on macOS, not to Rosetta. A one-line Wine patch stopped them in the sessions tested so far, but it needs a patched CrossOver; it's proposed to MacGameFix ([#430](https://github.com/MathiasKowoll/MacGameFix/issues/430), [details](DEVNOTE.md#2-the-picture-freezes-music-keeps-playing)).
 - This depends on Rosetta 2, which Apple is cutting back after macOS 27.
 
 ## Tested

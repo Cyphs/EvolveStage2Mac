@@ -1,0 +1,156 @@
+Subject: [PATCH] ntdll: Defer SIGUSR1 that arrives while server_block_set is blocked on macOS.
+
+ntdll blocks server_block_set (which includes SIGUSR1) around every server
+call and every uninterrupted section, so that a suspend request can't land
+while a request is in flight on the thread's request/reply pipes, or while
+fd_cache_mutex or virtual_mutex is held.
+
+On macOS that mask doesn't always hold, because sigprocmask() there
+changes the mask of every thread in the process, not just the caller's.
+Plain longjmp() calls it to restore the mask saved by setjmp(), and ntdll
+itself uses longjmp() in handle_syscall_fault() when a fault hits inside a
+unix-side __TRY. So does any library that calls sigprocmask() or longjmp().
+Each time, every thread's mask is replaced with the caller's, which
+normally has SIGUSR1 unblocked. In Evolve Stage 2, which faults inside
+__TRY thousands of times a second at times, SIGUSR1 then regularly reaches
+threads that had it blocked. Most often they are blocked in read() waiting
+for a server reply, and the interrupted context's uc_sigmask doesn't show
+SIGUSR1 as blocked.
+
+usr1_handler then calls wait_suspend(), which sends its own select request
+on the same pipe while the interrupted request is still waiting for its
+reply. The two replies can be read by the wrong caller: the handler reads the
+reply meant for the interrupted call, and the select reply it should have
+read is left in the pipe. If the server answered that select at once, the
+wake-up the handler then waits for on wait_fd never comes, and the thread
+stays in wait_suspend() for good. Samples of frozen processes show such
+threads (dinput worker, mountmgr ioctl callers) parked in
+usr1_handler -> wait_suspend -> server_select -> wait_select_reply,
+interrupted inside server_call_unlocked(). If the interrupted code held
+fd_cache_mutex, every other thread that needs it stops too.
+
+"ntdll: Use _longjmp() to leave a fault inside __TRY on macOS." removes
+ntdll's own longjmp() from this. This patch makes the server call path
+robust against any remaining process-wide mask change.
+Keep a per-thread count of the places where ntdll keeps server_block_set
+blocked (server_call_unlocked(), the uninterrupted sections, and the blocked
+part of server_select()). If SIGUSR1 arrives while the count is non-zero, add
+server_block_set to the mask that is restored when the handler returns, send
+SIGUSR1 to the thread again and return. The signal stays pending and is
+delivered when the code that blocked it restores the previous mask, which is
+when it should have been delivered in the first place.
+
+The server side needs no change: stop_thread() sends SIGUSR1 once and waits
+for the thread's context, and a late SIGUSR1 is already the normal case for a
+thread that is inside a server call.
+---
+Notes, not part of the commit message:
+- Apply after 0002-ntdll-use-_longjmp-macos.patch (the commit named
+  above). Written before the cause was known; on its own it treats the
+  symptom.
+- Tested only in local CrossOver 26.3 builds (Apple M4, macOS 27.3,
+  Rosetta 2, MSync on) that also carried logging patches and a _sigtramp
+  retry. With it, four Practice Range sessions of Evolve Stage 2 didn't
+  freeze (one of them 26 minutes of hard play, one with a DualSense over
+  Bluetooth); 56 to 399 suspends were redelivered per session, and
+  uc_sigmask never had SIGUSR1. Together with 0002 (no logging): one
+  session, over 30 restarts, no freeze. Without either, seven sessions
+  froze within minutes. A handful of sessions on one Mac is not proof.
+- The reply mix-up described above is our reading of the samples, not
+  something we caught directly.
+- The process-wide mask change is verified with a standalone test on
+  macOS 27.3, under Rosetta and natively: another thread's sigprocmask()
+  or longjmp() lets SIGUSR1 into a thread that has it blocked;
+  _longjmp() doesn't.
+- Only the x86_64 handler is changed. The count is maintained on all
+  platforms but only checked on macOS.
+
+--- a/dlls/ntdll/unix/unix_private.h
++++ b/dlls/ntdll/unix/unix_private.h
+@@ -116,6 +116,7 @@
+     PRTL_THREAD_START_ROUTINE start;         /* thread entry point */
+     void                     *param;         /* thread entry point parameter */
+     void                     *jmp_buf;       /* setjmp buffer for exception handling */
++    volatile int              server_block_count; /* > 0 while server_block_set must stay blocked */
+ };
+ 
+ C_ASSERT( sizeof(struct ntdll_thread_data) <= sizeof(((TEB *)0)->GdiTebBatch) );
+--- a/dlls/ntdll/unix/server.c
++++ b/dlls/ntdll/unix/server.c
+@@ -290,8 +290,10 @@
+     struct __server_request_info * const req = req_ptr;
+     unsigned int ret;
+ 
+-    if ((ret = send_request( req ))) return ret;
+-    return wait_reply( req );
++    ntdll_get_thread_data()->server_block_count++;
++    if (!(ret = send_request( req ))) ret = wait_reply( req );
++    ntdll_get_thread_data()->server_block_count--;
++    return ret;
+ }
+ 
+ 
+@@ -329,6 +331,7 @@
+ void server_enter_uninterrupted_section( pthread_mutex_t *mutex, sigset_t *sigset )
+ {
+     pthread_sigmask( SIG_BLOCK, &server_block_set, sigset );
++    ntdll_get_thread_data()->server_block_count++;
+     mutex_lock( mutex );
+ }
+ 
+@@ -339,6 +342,7 @@
+ void server_leave_uninterrupted_section( pthread_mutex_t *mutex, sigset_t *sigset )
+ {
+     mutex_unlock( mutex );
++    ntdll_get_thread_data()->server_block_count--;
+     pthread_sigmask( SIG_SETMASK, sigset, NULL );
+ }
+ 
+@@ -738,6 +742,7 @@
+     do
+     {
+         pthread_sigmask( SIG_BLOCK, &server_block_set, &old_set );
++        ntdll_get_thread_data()->server_block_count++;
+         for (;;)
+         {
+             SERVER_START_REQ( select )
+@@ -771,6 +776,7 @@
+             if (size >= sizeof(select_op->signal_and_wait) && select_op->op == SELECT_SIGNAL_AND_WAIT)
+                 size = offsetof( union select_op, signal_and_wait.signal );
+         }
++        ntdll_get_thread_data()->server_block_count--;
+         pthread_sigmask( SIG_SETMASK, &old_set, NULL );
+         if (signaled) break;
+ 
+--- a/dlls/ntdll/unix/signal_x86_64.c
++++ b/dlls/ntdll/unix/signal_x86_64.c
+@@ -2733,6 +2733,29 @@
+ {
+     ucontext_t *ucontext = init_handler( sigcontext );
+ 
++#ifdef __APPLE__
++    /* Under Rosetta, SIGUSR1 can arrive while server_block_set is blocked, for instance
++     * in the middle of a server call. Suspending here would issue a nested server call on
++     * the same request pipe. Return with the intended mask instead and leave the signal
++     * pending, so that it is delivered again once the thread unblocks it. */
++    if (ntdll_get_thread_data()->server_block_count > 0)
++    {
++        static BOOL warned;
++        int sig;
++
++        if (!warned)
++        {
++            warned = TRUE;
++            WARN_(seh)( "SIGUSR1 received with server_block_set blocked, rip %p, deferring\n",
++                        (void *)RIP_sig(ucontext) );
++        }
++        for (sig = 1; sig < NSIG; sig++)
++            if (sigismember( &server_block_set, sig )) sigaddset( &ucontext->uc_sigmask, sig );
++        pthread_kill( pthread_self(), SIGUSR1 );
++        return;
++    }
++#endif
++
+     if (is_inside_syscall( RSP_sig(ucontext) ))
+     {
+         struct syscall_frame *frame = get_syscall_frame();

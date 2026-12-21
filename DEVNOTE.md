@@ -2,7 +2,7 @@
 
 Three things stop Stage 2 from being playable under CrossOver on Apple Silicon. Each has a cause that was reproduced and a workaround in this repo; each would be simpler to deal with on your side.
 
-Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 and 27.0.1, M4 and M5, client 0.2.113 to 0.2.117, Patch-1.3-Hotfix-11 to Hotfix-15.
+Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 to 27.3, M4 and M5, client 0.2.113 to 0.2.120, Patch-1.3-Hotfix-11 to Hotfix-16.
 
 Tickets sent from the test machine:
 
@@ -54,17 +54,38 @@ This only exists because of the emulation in section 1, so it is not your bug. T
 
 The workaround here: `drgate.dll`, loaded into the client, hooks `NtSuspendThread`; before the main thread is suspended it is asked, through a shared section, to wait at a safe point in ordinary code. The recorder keeps working. `NtFlushProcessWriteBuffers` and in-process suspends are covered the same way by `drshim.dll`.
 
-Still open: the game still freezes the same way, fifteen times in one night, each time in a session that had loaded the Practice Range (while the range loaded, on restarts, during play there, and once two seconds after `sessions.stop` in the team lobby afterwards). Tutorials and solo modes on the same build have not frozen so far; that is a few hours of play, not proof.
+The range freezes were a different problem, and it turned out to be a bug in Wine on macOS. Sessions that loaded the Practice Range kept freezing, on restarts, Esc and alt-tab. Tutorials and solo modes haven't frozen since `drgate` was added, though that's a few hours of play, not proof. Test builds of CrossOver 26.3's own Wine (its published source plus logging) show what happens:
 
-The main thread is not aborted in these. Thread snapshots show it and 20 to 40 other threads waiting on a mutex inside Wine's ntdll that is never released: the fd-cache mutex in eight, the memory-map mutex in six. In one more, on Esc, the main thread was instead waiting for a reply to a window message while `wine_dinput_worker` sat in `NtUserRegisterRawInputDevices`.
+- Wine blocks the suspend signal (SIGUSR1) around every server call and around its own internal locks. In this game it arrives there anyway: dozens to a few hundred times per range session, mostly while a thread waits in `read()` for wineserver's reply.
+- Wine's suspend handler then makes its own server call on the same connection. Snapshots of frozen games show threads stuck for good in that handler, interrupted in the middle of a server call. The ones I checked were taken before your client's own capture after `FREEZE_DETECTED`, which suspends threads too; the evidence is where they were interrupted, not that they're stopped. In some runs one of them held the fd-cache lock, and every other thread that needed it waited too. My reading of the snapshots, not caught directly: the two replies get mixed up, and the handler waits for a wake-up that never comes.
+- The earlier `read: Bad address` lines were in the same place, a thread reading a server reply. Why its reply pointer was 0 is still unknown.
 
-In four of them Wine printed `wine client error:<tid>: read: Bad address` at the moment of the freeze, which means a read of a server reply failed with EFAULT and Wine ended that thread; the fd-cache mutex was left held each time. In the one case where thread starts were logged, the thread was a thread-pool worker (start address in `ntdll`) created within 5 ms of three others on a level restart, and nothing in the process ran after that. The previous workers had exited two seconds earlier. So it dies while starting. In another freeze, with every server request traced, no thread died and no request failed, yet the memory-map mutex stayed held with no thread inside it.
+Why the block doesn't hold:
 
-Your client's suspends are not the trigger: it froze with every suspend of a game thread blocked in a test build of `drgate`, and again with suspends of the main thread skipped whenever it was not at a safe point. Snapshots need care: some seconds after `FREEZE_DETECTED` the client suspends the game's threads to capture them, and they then show up stopped in Wine's SIGUSR1 handler, some holding the mutex. Snapshots taken six seconds into a freeze, before that capture, show only threads waiting for the mutex and none holding it.
+- On macOS, `longjmp()` restores the signal mask with `sigprocmask()`, and the macOS kernel applies that to every thread in the process, not just the caller.
+- Wine uses `longjmp()` to recover when a system call it makes touches a bad address inside a guarded copy. Each time, every thread's mask is reset to the caller's, which has SIGUSR1 unblocked, including threads in the middle of a server call.
+- Something in the game process goes through that path a lot: in one traced range session, 191,633 times in about 105 seconds, almost all from one thread. I don't know which code does it; it could be the game, your client or my DLLs.
+- A small test program confirms the mechanism on macOS 27.3, under Rosetta and natively: when another thread calls `longjmp()` or `sigprocmask()`, a thread that has SIGUSR1 blocked receives it anyway. With `_longjmp()`, which leaves the mask alone, it doesn't.
+- So it's not Rosetta and not specific to this game. The freeze also happens under Sikarugir, and a Unity game under Sikarugir shows what looks like the same stuck chain ([Sikarugir #274](https://github.com/Sikarugir-App/Sikarugir/issues/274)).
 
-MSync may matter for the fd-cache kind; the samples are small, so treat this as worth testing, not settled. With MSync on, four runs of level restarts in the range froze that way within 2 to 5 restarts, with and without focus loss. With `WINEMSYNC=0`, two runs of 11 and 8 restarts never did. I have not measured the frame-rate cost properly: 59 fps in the range, 51 in the hunter tutorial, one run each. The memory-map kind still happened with MSync off: on a first load and on a reload while switching apps, on a restart with no focus loss (D3DMetal), and the Esc case above. In that last restart freeze, a snapshot from before your client logged `FREEZE_DETECTED` already shows several threads stopped in Wine's SIGUSR1 handler and three thread-pool workers in `NtTerminateThread` waiting in `pthread_join`; I have not worked out what stops them.
+Two small changes to `ntdll.so`, against CrossOver 26.3:
 
-What I can't tell is why that read fails, or whether your range code (the crash guards and the vtable and code patches for the neutral dummy) is involved beyond the timing: one freeze fell in the second the guards were installed, another in the second the dummy patch was written.
+- [patches/0002-ntdll-use-_longjmp-macos.patch](patches/0002-ntdll-use-_longjmp-macos.patch): one line each for x86_64 and arm64, `_longjmp` instead of `longjmp`. It removes the cause.
+- [patches/0001-ntdll-redeliver-usr1-macos.patch](patches/0001-ntdll-redeliver-usr1-macos.patch), about 30 lines, written before the cause was known. Wine counts, per thread, where it has these signals blocked. If SIGUSR1 arrives there anyway, the handler blocks it again and sends it to the thread once more, so it's delivered as soon as Wine unblocks it. It treats the symptom, and guards against anything else that changes the mask.
+
+Results on one Mac (M4, macOS 27.3, CrossOver 26.3.0.39832), MSync on, range restarts with Esc, alt-tab and unfocused stretches:
+
+- Test builds without either change: seven range sessions froze, each within about 7 minutes of launch. One more, with heavy tracing on, didn't.
+- 0001 (with the `_sigtramp` retry below): four sessions, no freeze. 26 minutes of hard play; well over 30 restarts; about 13 minutes with a DualSense over Bluetooth, controller working; one more on a build without logging.
+- 0002 alone, on otherwise stock 26.3: one session of well over 30 restarts, no freeze.
+- Both together, with the `_sigtramp` retry: one session of over 30 restarts, long unfocused stretches and the window moved to another monitor, no freeze.
+- That's six sessions on one machine, not proof. Every run had `drshim` loaded.
+
+This replaces some earlier ideas. Rosetta isn't the cause, as I first guessed. Your client's suspends aren't the trigger: it froze with them blocked. MSync is unclear: the earlier runs I counted as MSync off probably weren't, because the bottle's `cxbottle.conf` sets `WINEMSYNC` to 1 and that overrides the environment variable.
+
+Separately, a test program on unmodified CrossOver 26.3, with no game and no DLLs, makes threads die when they take execute faults while being suspended. Those faults arrive while Wine is delivering the suspend signal (SIGBUS at `_sigtramp`). This one has only been seen under Rosetta. Retrying any fault there stops it; FineWine's existing retry only covers invalid-instruction faults. It's likely what killed the main thread at the top of this section; since `drgate` it hasn't shown up in the game.
+
+None of this can ship as a mod file, because it changes CrossOver's own `ntdll.so`. Both patches are proposed to MacGameFix, which builds Wine patches for CrossOver ([MacGameFix #430](https://github.com/MathiasKowoll/MacGameFix/issues/430)), and will be offered to CodeWeavers and FineWine.
 
 ## 3. "Install update" loops
 
@@ -105,4 +126,4 @@ tstress.exe <tid> <seconds> 5 drgate.dll    the same, through the gate
 
 Verified: signed in online, solo modes, sessions up to 20 minutes, a 10-minute match played to the end, level loads and exits, on a base M4 Mac mini and a base M5 MacBook Pro (16 GB each). 50 to 65 fps at 1080p with DXMT. Updates 0.2.113 through 0.2.117 applied through the client's own updater with the replacement `robocopy`.
 
-Two quick play matches with other players were played to the end (one with MSync off on Hotfix-14, one with MSync on on Hotfix-15). Not verified: exclusive fullscreen, Bluetooth controllers, long sessions. In tutorials and solo modes the freeze has not recurred in more than a dozen sessions since the gate was added; before, it appeared in roughly every second or third. It still happens in sessions that use the Practice Range (section 2).
+Two quick play matches with other players were played to the end (Hotfix-14 and Hotfix-15). A DualSense over Bluetooth worked in one 13-minute range session. Not verified: exclusive fullscreen, long online sessions. In tutorials and solo modes the freeze has not recurred in more than a dozen sessions since the gate was added; before, it appeared in roughly every second or third. It still happens in sessions that use the Practice Range on stock CrossOver; with a patched `ntdll.so` it hasn't so far (section 2).

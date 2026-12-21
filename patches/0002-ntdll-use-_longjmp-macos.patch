@@ -1,0 +1,75 @@
+Subject: [PATCH] ntdll: Use _longjmp() to leave a fault inside __TRY on macOS.
+
+When a fault hits inside a unix-side __TRY, handle_syscall_fault() points
+the signal context at longjmp() with the thread's jmp_buf, so the thread
+jumps back to its setjmp() once the handler returns.
+
+On macOS, longjmp() restores the signal mask saved by setjmp() with
+sigprocmask(SIG_SETMASK), and the kernel applies sigprocmask() to every
+thread in the process, not just the caller (set_procsigmask() and friends
+in xnu's bsd/kern/kern_sig.c loop over all threads). So each such fault
+replaces every thread's mask with the faulting thread's. That one normally
+has SIGUSR1 unblocked, so any thread that is inside a server call or an
+uninterrupted section, with server_block_set blocked, loses that block. A
+pending SIGUSR1 is then delivered in the middle of the server call, and
+usr1_handler's wait_suspend() sends its own request on the same pipe while
+the interrupted request is still waiting for its reply. In Evolve Stage 2
+this leaves threads parked in usr1_handler -> wait_suspend ->
+server_select -> wait_select_reply for good, and the game freezes.
+
+The mask doesn't need restoring here at all: the handler returns through
+sigreturn, which already puts back the mask the thread had when it
+faulted. _longjmp() restores only the registers. It takes the same jmp_buf:
+on macOS longjmp() itself ends in _longjmp(), and with glibc setjmp() doesn't
+save the mask, so the two behave the same there.
+---
+Notes, not part of the commit message:
+- Against CrossOver 26.3 (Wine 11.0 based). Same code in upstream Wine's
+  signal_x86_64.c and signal_arm64.c; line numbers will differ.
+- Verified with a standalone test on macOS 27.3 (Apple M4), under
+  Rosetta 2 and natively: another thread's sigprocmask() or
+  setjmp()/longjmp() lets SIGUSR1 into a thread that has it blocked;
+  _setjmp()/_longjmp() doesn't.
+- In one traced Practice Range run, Evolve.exe went through this path
+  191,633 times in about 105 s ("handle_syscall_fault ... returning to
+  handler"), almost all from one thread. Which code makes those faulting
+  calls is not known; the fault address is most likely memmove, as in
+  NtReadVirtualMemory on the own process (a guess).
+- Game test of this change alone (stock CrossOver 26.3 plus only this
+  patch, no SIGUSR1 redelivery): one Practice Range session of well over
+  30 restarts with Esc and alt-tab mixed in, no freeze. One session, not
+  proof.
+- Other libraries in the process can still call sigprocmask() or
+  longjmp() (CrossOver's FreeType does in TT_RunIns). The redelivery
+  patch (0001) guards against those.
+- _longjmp() is XSI and marked obsolescent in recent POSIX, but glibc,
+  musl, the BSDs and macOS all have it. If that's a concern, it could be
+  limited to __APPLE__, or __TRY could use sigsetjmp(buf, 0) with
+  siglongjmp().
+- The i386 and ARM handlers aren't changed: Wine doesn't run them on
+  macOS.
+
+diff --git a/dlls/ntdll/unix/signal_arm64.c b/dlls/ntdll/unix/signal_arm64.c
+--- a/dlls/ntdll/unix/signal_arm64.c
++++ b/dlls/ntdll/unix/signal_arm64.c
+@@ -1047,7 +1047,7 @@
+         TRACE( "returning to handler\n" );
+         REGn_sig(0, context) = (ULONG_PTR)ntdll_get_thread_data()->jmp_buf;
+         REGn_sig(1, context) = 1;
+-        PC_sig(context)      = (ULONG_PTR)longjmp;
++        PC_sig(context)      = (ULONG_PTR)_longjmp;  /* macOS: plain longjmp resets every thread's signal mask */
+         ntdll_get_thread_data()->jmp_buf = NULL;
+     }
+     else
+diff --git a/dlls/ntdll/unix/signal_x86_64.c b/dlls/ntdll/unix/signal_x86_64.c
+--- a/dlls/ntdll/unix/signal_x86_64.c
++++ b/dlls/ntdll/unix/signal_x86_64.c
+@@ -2331,7 +2331,7 @@
+         TRACE_(seh)( "returning to handler\n" );
+         RDI_sig(sigcontext) = (ULONG_PTR)ntdll_get_thread_data()->jmp_buf;
+         RSI_sig(sigcontext) = 1;
+-        RIP_sig(sigcontext) = (ULONG_PTR)longjmp;
++        RIP_sig(sigcontext) = (ULONG_PTR)_longjmp;  /* macOS: plain longjmp resets every thread's signal mask */
+         ntdll_get_thread_data()->jmp_buf = NULL;
+     }
+     else
