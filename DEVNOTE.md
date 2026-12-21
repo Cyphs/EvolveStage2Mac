@@ -1,10 +1,18 @@
-# Note for the Modded Evolve developers
+# Developer notes
 
-Three things stop Stage 2 from being playable under CrossOver on Apple Silicon. Each has a cause that was reproduced and a workaround in this repo; each would be simpler to deal with on your side.
+What goes wrong with Modded Evolve Stage 2 under Wine on Apple Silicon Macs, what was found, and what would fix it. Grouped by who can act on it:
+
+- [For the Modded Evolve developers](#for-the-modded-evolve-developers): three problems your side could fix, and the tickets sent from the test machine.
+- [For Wine and wrapper developers](#for-wine-and-wrapper-developers): two bugs in Wine on macOS, with patches, and how other Wine builds behave.
+- [For anyone digging into this themselves](#for-anyone-digging-into-this-themselves): how it was tested, and what to watch out for.
 
 Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 to 27.3, M4 and M5, client 0.2.113 to 0.2.120, Patch-1.3-Hotfix-11 to Hotfix-16.
 
-Tickets sent from the test machine:
+## For the Modded Evolve developers
+
+Three things stop Stage 2 from being playable under CrossOver on Apple Silicon. Each has a cause that was reproduced and a workaround in this repo; each would be simpler to deal with on your side. The Practice Range freeze is a fourth problem, but it's in Wine, not in your code (last part of this section).
+
+### Tickets sent from the test machine
 
 - TICKET-24WGCV (`80000004 @ Evolve.exe+0x3b9c000`): caused by an experimental build of the shim that let one of its own single-step exceptions reach the game. Not yours. Sorry for the noise.
 - TICKET-XNV5Y7 and TICKET-TQ9M4E (`exit-code 1`): a frozen game closed by hand while your client was still open. Ignore.
@@ -12,7 +20,7 @@ Tickets sent from the test machine:
 - TICKET-A3S8DD (`c0000005 @ Evolve.exe+0xe07800`): seven minutes into the Practice Range, as the game lost focus. Same family as the next three, I assume.
 - TICKET-5HFKG3, TICKET-RNT6E5 (both `c0000005 @ Evolve.exe+0x2eb700`) and TICKET-GAQZX6 (`c0000005 @ Evolve.exe+0x26d700`): unexplained. The first two happened two seconds into a tutorial level (hunter tutorial as Markov; monster tutorial as Goliath, loaded right after quitting the hunter one), the third nine minutes into the monster tutorial when using an ability. In the two dumps I kept, a read of the image's `.data` section faulted, both times on the same page: a worker thread reading `0x1428d707c` at `Evolve.exe+0x2eb787`, and the main thread reading `0x1428d7018` at `Evolve.exe+0x26d782`. A plain read of `.data` should not fault, so something makes that page unreadable for a moment or the fault is spurious; the shim does not touch that page. The first was on an older build and I blamed stale copied code; the second was on the current build, which drops its copies on every rewrite, so that explanation no longer holds. The same sequences did not crash when repeated. If you see this signature from Windows players it is not the shim; if you never do, it probably is.
 
-## 1. The game closes itself during startup
+### 1. The game closes itself during startup
 
 1. During startup, before the main menu is shown, the main thread of `Evolve.exe` calls `SetThreadContext` on itself with
    `Dr0=0x141a082fc Dr1=0x14187ae7c Dr2=0x1410f0f58 Dr3=0x1416935ac Dr7=0x155` (four execute breakpoints).
@@ -42,23 +50,47 @@ Things that went wrong on the way:
 - **The game rewrites code on a breakpoint page at every level load** (8 bytes at `Evolve.exe+0x16937f5`, written from `0x1442772ed` / `0x143b9c3c3`). Copied blocks must be dropped when those pages are written or re-protected, or stale code runs.
 - The four pages are small islands the surrounding code jumps into for a single call or jump (`ff 90 a8 07 00 00; 90; e9 ..`, `48 87 2c 24 c3`, `ff 64 24 f8`). Calls made from a copied block need a return address that leads back into the copy, and the real one must be put back before an exception or a stack walk sees it.
 
-## 2. The picture freezes, music keeps playing
+### 2. The main thread dies when the client suspends it
 
-Your `GameStallRecorder` suspends the game's main thread from the client process to record where it is (`DIAG_STALL` lines). Under Wine a suspend is delivered to the thread as a signal. If it lands while that thread is taking one of the execute faults from section 1, Wine reports `err:virtual:virtual_setup_exception nested exception on signal stack` (fault address `_sigtramp`) and aborts the thread. The process stays up with no main thread, exit code 0, nothing in `Game.log`.
+Your `GameStallRecorder` suspends the game's main thread from the client process to record where it is (`DIAG_STALL` lines). Under Wine a suspend is delivered to the thread as a signal. If it lands while that thread is taking one of the execute faults from part 1, Wine reports `err:virtual:virtual_setup_exception nested exception on signal stack` (fault address `_sigtramp`) and aborts the thread. The process stays up with no main thread, exit code 0, nothing in `Game.log`.
 
 - Reproduced on demand: suspending the main thread about 150 times a second from another process kills it after roughly 250 to 1,200 suspends. `src/tstress.c` does this.
 - In a normal session the recorder suspended the main thread 176 times in under seven minutes, in bursts of up to 65 a minute around level loads, level exits and focus changes. The suspend counts in Wine's server log match the `DIAG_STALL` counts minute for minute.
 - `MODDED_EVOLVE_OVERLAY=0` does not stop the recorder.
 
-This only exists because of the emulation in section 1, so it is not your bug. Two ways it could go away on your side: skip the stall recorder's thread sampling when the game runs under Wine on macOS (your `diagnostics-switches.json` looks like the place), or fix section 1 so there are no faults to collide with.
+This only exists because of the emulation in part 1, so it is not your bug. Two ways it could go away on your side: skip the stall recorder's thread sampling when the game runs under Wine on macOS (your `diagnostics-switches.json` looks like the place), or fix part 1 so there are no faults to collide with.
 
 The workaround here: `drgate.dll`, loaded into the client, hooks `NtSuspendThread`; before the main thread is suspended it is asked, through a shared section, to wait at a safe point in ordinary code. The recorder keeps working. `NtFlushProcessWriteBuffers` and in-process suspends are covered the same way by `drshim.dll`.
 
-The range freezes were a different problem, and it turned out to be a bug in Wine on macOS. Sessions that loaded the Practice Range kept freezing, on restarts, Esc and alt-tab. Tutorials and solo modes haven't frozen since `drgate` was added, though that's a few hours of play, not proof. Test builds of CrossOver 26.3's own Wine (its published source plus logging) show what happens:
+### 3. "Install update" loops
+
+`apply-update.cmd` copies the staged update with `robocopy "%ME_SRC%" "%ME_DST%" /E /R:5 /W:1 /NFL /NDL /NJH /NJS`. CrossOver's `robocopy.exe` is a Wine stub that copies nothing. The client restarts on the old version, logs `SELF_UPDATE_APPLY_FAILED code=16`, and offers the update again; with `required=True` the player cannot get past it.
+
+A fallback to `xcopy /E /Y` or a copy done by the client itself when `robocopy` fails would fix it for every Wine user. The workaround here is a small real `robocopy.exe` placed in the bottle (`src/robocopy.c`).
+
+### The Practice Range freeze
+
+Sessions that loaded the Practice Range kept freezing, on restarts, Esc and alt-tab: the picture stops, the audio keeps going. It's a bug in Wine on macOS, explained under [For Wine and wrapper developers](#the-range-freeze-longjmp-on-macos-unblocks-signals-in-every-thread), and it also happens under Sikarugir. Tutorials and solo modes haven't frozen since `drgate` was added, though that's a few hours of play, not proof.
+
+- Your client's suspends aren't the trigger: it froze with them blocked.
+- Snapshots of a frozen game need care: some seconds after `FREEZE_DETECTED` your client suspends the game's threads to capture them, and they then show up stopped in Wine's SIGUSR1 handler too.
+- What sets it off is a fault inside one of Wine's guarded system calls, about 1,800 a second in one traced range session, almost all from one thread. I don't know which code makes those calls; it could be the game, your client or my DLLs.
+- The fix changes CrossOver's own `ntdll.so`, so it can't ship as a mod file. It's proposed to MacGameFix ([#430](https://github.com/MathiasKowoll/MacGameFix/issues/430)).
+
+### Performance notes
+
+- On Hotfix-11 the game's own perf line reported about 9.5 ms per tick for the mod's Lua, nearly all of it `FreeCamTick`. Hotfix-12 fixed that: 0.27 ms per tick, and the monster tutorial went from 55 to 56 fps to sitting on the 60 fps cap I set in the video settings in most windows on a base M4 at 1080p.
+- Graphics backends on a base M4, same level at 1920x1200, on Hotfix-11: DXMT 45 to 61 fps, D3DMetal 49 to 58, DXVK 34 to 44 with heavy stutter.
+
+## For Wine and wrapper developers
+
+### The range freeze: longjmp on macOS unblocks signals in every thread
+
+Test builds of CrossOver 26.3's own Wine (its published source plus logging), running the game in the Practice Range:
 
 - Wine blocks the suspend signal (SIGUSR1) around every server call and around its own internal locks. In this game it arrives there anyway: dozens to a few hundred times per range session, mostly while a thread waits in `read()` for wineserver's reply.
 - Wine's suspend handler then makes its own server call on the same connection. Snapshots of frozen games show threads stuck for good in that handler, interrupted in the middle of a server call. The ones I checked were taken before your client's own capture after `FREEZE_DETECTED`, which suspends threads too; the evidence is where they were interrupted, not that they're stopped. In some runs one of them held the fd-cache lock, and every other thread that needed it waited too. My reading of the snapshots, not caught directly: the two replies get mixed up, and the handler waits for a wake-up that never comes.
-- The earlier `read: Bad address` lines were in the same place, a thread reading a server reply. Why its reply pointer was 0 is still unknown.
+- The `wine client error: read: Bad address` lines seen in some freezes were in the same place, a thread reading a server reply. Why its reply pointer was 0 is still unknown.
 
 Why the block doesn't hold:
 
@@ -81,24 +113,19 @@ Results on one Mac (M4, macOS 27.3, CrossOver 26.3.0.39832), MSync on, range res
 - Both together, with the `_sigtramp` retry: one session of over 30 restarts, long unfocused stretches and the window moved to another monitor, no freeze.
 - That's six sessions on one machine, not proof. Every run had `drshim` loaded.
 
-This replaces some earlier ideas. Rosetta isn't the cause, as I first guessed. Your client's suspends aren't the trigger: it froze with them blocked. MSync is unclear: the earlier runs I counted as MSync off probably weren't, because the bottle's `cxbottle.conf` sets `WINEMSYNC` to 1 and that overrides the environment variable.
+This replaces some earlier ideas. Rosetta isn't the cause, as I first guessed. MSync is unclear: the earlier runs I counted as MSync off probably weren't, because the bottle's `cxbottle.conf` sets `WINEMSYNC` to 1 and that overrides the environment variable.
 
-Separately, a test program on unmodified CrossOver 26.3, with no game and no DLLs, makes threads die when they take execute faults while being suspended. Those faults arrive while Wine is delivering the suspend signal (SIGBUS at `_sigtramp`). This one has only been seen under Rosetta. Retrying any fault there stops it; FineWine's existing retry only covers invalid-instruction faults. It's likely what killed the main thread at the top of this section; since `drgate` it hasn't shown up in the game.
+Both patches are proposed to MacGameFix, which builds Wine patches for CrossOver ([MacGameFix #430](https://github.com/MathiasKowoll/MacGameFix/issues/430)), and will be offered to CodeWeavers and FineWine.
 
-None of this can ship as a mod file, because it changes CrossOver's own `ntdll.so`. Both patches are proposed to MacGameFix, which builds Wine patches for CrossOver ([MacGameFix #430](https://github.com/MathiasKowoll/MacGameFix/issues/430)), and will be offered to CodeWeavers and FineWine.
+### Threads die at _sigtramp while being suspended
 
-## 3. "Install update" loops
+A test program on unmodified CrossOver 26.3, with no game and no DLLs, makes threads die when they take execute faults while being suspended (`tstress.exe` in `tests/` does the suspending). Wine prints `nested exception on signal stack` at `_sigtramp`. Those faults arrive while Wine is delivering the suspend signal (SIGBUS, trap 14). This one has only been seen under Rosetta. Retrying any fault at `_sigtramp` stops it; FineWine's existing retry (0014) only covers invalid-instruction faults. It's likely what killed the game's main thread in [part 2](#2-the-main-thread-dies-when-the-client-suspends-it) before `drgate` routed suspends to safe points.
 
-`apply-update.cmd` copies the staged update with `robocopy "%ME_SRC%" "%ME_DST%" /E /R:5 /W:1 /NFL /NDL /NJH /NJS`. CrossOver's `robocopy.exe` is a Wine stub that copies nothing. The client restarts on the old version, logs `SELF_UPDATE_APPLY_FAILED code=16`, and offers the update again; with `required=True` the player cannot get past it.
+### Debug registers under Rosetta
 
-A fallback to `xcopy /E /Y` or a copy done by the client itself when `robocopy` fails would fix it for every Wine user. The workaround here is a small real `robocopy.exe` placed in the bottle (`src/robocopy.c`).
+The game relies on four hardware execute breakpoints ([part 1](#1-the-game-closes-itself-during-startup)). Under Rosetta, CrossOver's Wine logs `Setting debug registers is not supported under Rosetta, faking success`: the registers read back as 0 and never fire. Wine on Rosetta does enforce no-execute on `PAGE_READONLY` pages, which is what `drshim.dll` builds its emulation on. Stock Wine and Wine Staging refuse the context instead (next part).
 
-## Two observations
-
-- On Hotfix-11 the game's own perf line reported about 9.5 ms per tick for the mod's Lua, nearly all of it `FreeCamTick`. Hotfix-12 fixed that: 0.27 ms per tick, and the monster tutorial went from 55 to 56 fps to sitting on the 60 fps cap I set in the video settings in most windows on a base M4 at 1080p.
-- Graphics backends on a base M4, same level at 1920x1200, on Hotfix-11: DXMT 45 to 61 fps, D3DMetal 49 to 58, DXVK 34 to 44 with heavy stutter.
-
-## Other Wine builds
+### Other Wine builds
 
 Tried on 2026-12-20 with client 0.2.113 on macOS 27 under Rosetta, offline, up to the main menu.
 
@@ -110,7 +137,19 @@ Tried on 2026-12-20 with client 0.2.113 on macOS 27 under Rosetta, offline, up t
 - The client's window stays blank on Wine Staging 11.23, with DXVK and with wined3d (`GL_INVALID_FRAMEBUFFER_OPERATION` from `glClear`). With `renderer=no3d` and built-in `d3d11` and `d3d10core` set for `ModdedEvolveLauncher.exe` only, it draws. `install-prefix.sh` sets that; the game still uses DXVK. A client update (0.2.113 to 0.2.120) went through on a prefix set up this way.
 - Stock Wine reports a made-up old graphics card and CryEngine shows "Unsupported video card detected". `install-prefix.sh` sets `VideoPciVendorID` and `VideoPciDeviceID` under `HKCU\Software\Wine\Direct3D` to stop that.
 
-## Tests in this repo
+## For anyone digging into this themselves
+
+All of this was worked out with AI assistance. If you try the same, with or without AI, these are the things that cost time here:
+
+- Keep the mod's files original, and don't patch or decrypt `Evolve.exe`: parts of it checksum their own code. Everything here works from outside, through DLLs loaded next to it.
+- Don't press Play online with experimental DLLs or Wine builds. The client sends crash tickets to the mod developers, and experimental builds make noise there (see TICKET-24WGCV).
+- Test a Wine change on a copy of `CrossOver.app` with only the changed module swapped (`ntdll.so` here), from the same CrossOver version. macOS blocks the copy the first time; allow it under System Settings › Privacy & Security, "Open Anyway". A copy of the bottle keeps the real one safe.
+- CrossOver's `WINEMSYNC` setting in `cxbottle.conf` overrides the environment variable, so check the bottle's file before counting a run as MSync off.
+- `CX_DEBUGMSG=err+all` turns on every trace channel: gigabytes of log, and the game slows down enough to hide timing bugs. Name only the channels you need.
+- The freeze is chance: each range restart may or may not freeze. One clean session says little; count restarts and sessions, and compare with how often it froze before.
+- `sample <pid>` on the frozen `wine` process shows where every thread is stuck. Take it within seconds, before the client's own capture suspends threads.
+
+### Tests in this repo
 
 The programs are in `tests/`.
 
@@ -118,6 +157,7 @@ The programs are in `tests/`.
 drtest2.exe out.txt               0 breakpoint hits under Rosetta
 drtest2.exe out.txt drshim.dll    1 hit, same as Windows
 drtest3.exe out.txt drshim.dll    breakpoints across calls, rewritten code and re-protected pages: PASS
+nxtest.exe                        whether Wine on Rosetta enforces no-execute on code that already ran
 tstress.exe <tid> <seconds> 5               suspends that thread about 150 times a second from another process
 tstress.exe <tid> <seconds> 5 drgate.dll    the same, through the gate
 ```
@@ -126,4 +166,4 @@ tstress.exe <tid> <seconds> 5 drgate.dll    the same, through the gate
 
 Verified: signed in online, solo modes, sessions up to 20 minutes, a 10-minute match played to the end, level loads and exits, on a base M4 Mac mini and a base M5 MacBook Pro (16 GB each). 50 to 65 fps at 1080p with DXMT. Updates 0.2.113 through 0.2.117 applied through the client's own updater with the replacement `robocopy`.
 
-Two quick play matches with other players were played to the end (Hotfix-14 and Hotfix-15). A DualSense over Bluetooth worked in one 13-minute range session. Not verified: exclusive fullscreen, long online sessions. In tutorials and solo modes the freeze has not recurred in more than a dozen sessions since the gate was added; before, it appeared in roughly every second or third. It still happens in sessions that use the Practice Range on stock CrossOver; with a patched `ntdll.so` it hasn't so far (section 2).
+Several full online matches with other players were played to the end, and exclusive fullscreen works. A DualSense over Bluetooth worked in one 13-minute range session. In tutorials and solo modes the freeze has not recurred in more than a dozen sessions since the gate was added; before, it appeared in roughly every second or third. It still happens in sessions that use the Practice Range on stock CrossOver; with a patched `ntdll.so` it hasn't so far ([range freeze](#the-range-freeze-longjmp-on-macos-unblocks-signals-in-every-thread)).
