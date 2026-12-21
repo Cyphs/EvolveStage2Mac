@@ -1,0 +1,34 @@
+ntdll: retry any fault at _sigtramp, not just an invalid opcode (macOS)
+
+Goes on top of FineWine's 0014 (0003-finewine-0014-sigtramp-retry.patch here), which retries
+signal delivery when Rosetta faults at _sigtramp with an invalid-opcode trap. Under Rosetta the
+same collision also shows up as a page fault (SIGBUS, trap 14) at _sigtramp, so 0014's retry
+never runs for it and Wine kills the thread with "nested exception on signal stack". This moves
+the check to the top of segv_handler so it covers every fault there. No SIGTRAP part.
+
+Reproducer: src/rtest.c (16 workers, faults=1). Unmodified CrossOver 26.3: threads die within
+about 40 to 100 s. With this: 0 of 16 died in 3 minutes.
+
+--- a/dlls/ntdll/unix/signal_x86_64.c
++++ b/dlls/ntdll/unix/signal_x86_64.c
+@@ -2555,6 +2555,12 @@
+     EXCEPTION_RECORD rec = { 0 };
+     struct xcontext context;
+ 
++#ifdef __APPLE__
++    /* Rosetta reports more than invalid opcodes at _sigtramp: a page fault (SIGBUS, trap 14)
++     * that collides with the delivery of another signal shows up there too. */
++    if (retry_sigtramp_fault( ucontext, siginfo )) return;
++#endif
++
+     rec.ExceptionAddress = (void *)RIP_sig(ucontext);
+     save_context( &context, ucontext );
+ 
+@@ -2568,7 +2574,6 @@
+         break;
+     case TRAP_x86_PRIVINFLT:   /* Invalid opcode exception */
+ #ifdef __APPLE__
+-        if (retry_sigtramp_fault( ucontext, siginfo )) return;
+         /* CW HACK 20186 */
+         if (handle_cet_nop( ucontext, &context.c )) return;
+         /* CW HACK 23427 */

@@ -74,7 +74,7 @@ Sessions that loaded the Practice Range kept freezing, on restarts, Esc and alt-
 
 - Your client's suspends aren't the trigger: it froze with them blocked.
 - Snapshots of a frozen game need care: some seconds after `FREEZE_DETECTED` your client suspends the game's threads to capture them, and they then show up stopped in Wine's SIGUSR1 handler too.
-- What sets it off is a fault inside one of Wine's guarded system calls, about 1,800 a second in one traced range session, almost all from one thread. I don't know which code makes those calls; it could be the game, your client or my DLLs.
+- What sets it off is a fault inside one of Wine's guarded system calls, about 1,800 a second in one traced range session, almost all from one thread. I don't know which code makes those calls; it could be the game, your hook DLL in the game, or my DLLs. A guess: reads of the process's own memory through `ReadProcessMemory` at unmapped addresses.
 - The fix changes CrossOver's own `ntdll.so`, so it can't ship as a mod file. It's proposed to MacGameFix ([#430](https://github.com/MathiasKowoll/MacGameFix/issues/430)).
 
 ### Performance notes
@@ -95,10 +95,14 @@ Test builds of CrossOver 26.3's own Wine (its published source plus logging), ru
 Why the block doesn't hold:
 
 - On macOS, `longjmp()` restores the signal mask with `sigprocmask()`, and the macOS kernel applies that to every thread in the process, not just the caller.
-- Wine uses `longjmp()` to recover when a system call it makes touches a bad address inside a guarded copy. Each time, every thread's mask is reset to the caller's, which has SIGUSR1 unblocked, including threads in the middle of a server call.
-- Something in the game process goes through that path a lot: in one traced range session, 191,633 times in about 105 seconds, almost all from one thread. I don't know which code does it; it could be the game, your client or my DLLs.
-- A small test program confirms the mechanism on macOS 27.3, under Rosetta and natively: when another thread calls `longjmp()` or `sigprocmask()`, a thread that has SIGUSR1 blocked receives it anyway. With `_longjmp()`, which leaves the mask alone, it doesn't.
+- Wine uses `longjmp()` to recover when a system call it makes touches a bad address inside a guarded copy. Each time, every thread's mask is reset to the caller's, which normally has SIGUSR1 unblocked, including threads in the middle of a server call.
+- Something in the game process goes through that path a lot: in one traced range session, 191,633 times in about 105 seconds, almost all from one thread. I don't know which code does it; it could be the game, your hook DLL in the game, or my DLLs.
+- A small test program ([`src/sigmask.c`](src/sigmask.c), native macOS) confirms the mechanism on macOS 27.3, under Rosetta and natively: when another thread calls `longjmp()` or `sigprocmask()`, a thread that has SIGUSR1 blocked receives it anyway. With `_longjmp()`, which leaves the mask alone, it doesn't.
 - So it's not Rosetta and not specific to this game. The freeze also happens under Sikarugir, and a Unity game under Sikarugir shows what looks like the same stuck chain ([Sikarugir #274](https://github.com/Sikarugir-App/Sikarugir/issues/274)).
+
+It isn't only CrossOver: upstream Wine has the same `setjmp`-based `__TRY` (`include/wine/unixlib.h`) and the same `longjmp` in `handle_syscall_fault`.
+
+To reproduce it in the game: CrossOver 26.3 with MSync on, Modded Evolve with this repo's files, then restart the Practice Range level over and over, with Esc and alt-tab mixed in. It usually freezes within 2 to 6 restarts. `sample` the `wine` process within seconds of the freeze. `WINEDEBUG=+seh` (in CrossOver, `CX_DEBUGMSG=+seh`) shows the trigger as `handle_syscall_fault ... returning to handler` lines.
 
 Two small changes to `ntdll.so`, against CrossOver 26.3:
 
@@ -115,11 +119,13 @@ Results on one Mac (M4, macOS 27.3, CrossOver 26.3.0.39832), MSync on, range res
 
 This replaces some earlier ideas. Rosetta isn't the cause, as I first guessed. MSync is unclear: the earlier runs I counted as MSync off probably weren't, because the bottle's `cxbottle.conf` sets `WINEMSYNC` to 1 and that overrides the environment variable.
 
+For players on CrossOver 26.3.0.39832, `install-crossover-fix.sh` makes a copy of CrossOver with an `ntdll.so` built from these patches plus the two `_sigtramp` ones below ([wine/README.md](wine/README.md) has the source and build).
+
 Both patches are proposed to MacGameFix, which builds Wine patches for CrossOver ([MacGameFix #430](https://github.com/MathiasKowoll/MacGameFix/issues/430)), and will be offered to CodeWeavers and FineWine.
 
 ### Threads die at _sigtramp while being suspended
 
-A test program on unmodified CrossOver 26.3, with no game and no DLLs, makes threads die when they take execute faults while being suspended (`tstress.exe` in `tests/` does the suspending). Wine prints `nested exception on signal stack` at `_sigtramp`. Those faults arrive while Wine is delivering the suspend signal (SIGBUS, trap 14). This one has only been seen under Rosetta. Retrying any fault at `_sigtramp` stops it; FineWine's existing retry (0014) only covers invalid-instruction faults. It's likely what killed the game's main thread in [part 2](#2-the-main-thread-dies-when-the-client-suspends-it) before `drgate` routed suspends to safe points.
+A test program on unmodified CrossOver 26.3, with no game and no DLLs, makes threads die when they take execute faults while being suspended (`src/rtest.c`: 16 threads take execute faults that a vectored handler returns from, while another thread suspends them and reads their context). Wine prints `nested exception on signal stack` at `_sigtramp`. Those faults arrive while Wine is delivering the suspend signal (SIGBUS, trap 14). This one has only been seen under Rosetta. Retrying any fault at `_sigtramp` stops it; FineWine's existing retry (0014) only covers invalid-instruction faults. It's likely what killed the game's main thread in [part 2](#2-the-main-thread-dies-when-the-client-suspends-it) before `drgate` routed suspends to safe points.
 
 ### Debug registers under Rosetta
 
@@ -161,6 +167,8 @@ nxtest.exe                        whether Wine on Rosetta enforces no-execute on
 tstress.exe <tid> <seconds> 5               suspends that thread about 150 times a second from another process
 tstress.exe <tid> <seconds> 5 drgate.dll    the same, through the gate
 ```
+
+Two more, as source only: `src/rtest.c` (Windows, build with mingw) is the `_sigtramp` reproducer, and `src/sigmask.c` (native macOS) is the signal-mask test. Build and run steps are at the top of each.
 
 ## What is verified and what is not
 

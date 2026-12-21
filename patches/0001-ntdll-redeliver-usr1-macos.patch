@@ -11,11 +11,11 @@ Plain longjmp() calls it to restore the mask saved by setjmp(), and ntdll
 itself uses longjmp() in handle_syscall_fault() when a fault hits inside a
 unix-side __TRY. So does any library that calls sigprocmask() or longjmp().
 Each time, every thread's mask is replaced with the caller's, which
-normally has SIGUSR1 unblocked. In Evolve Stage 2, which faults inside
-__TRY thousands of times a second at times, SIGUSR1 then regularly reaches
-threads that had it blocked. Most often they are blocked in read() waiting
-for a server reply, and the interrupted context's uc_sigmask doesn't show
-SIGUSR1 as blocked.
+normally has SIGUSR1 unblocked. In Evolve Stage 2, which in one traced
+session faulted inside __TRY about 1,800 times a second, SIGUSR1 then
+regularly reaches threads that had it blocked. Most often they are blocked
+in read() waiting for a server reply, and the interrupted context's
+uc_sigmask doesn't show SIGUSR1 as blocked.
 
 usr1_handler then calls wait_suspend(), which sends its own select request
 on the same pipe while the interrupted request is still waiting for its
@@ -49,10 +49,11 @@ Notes, not part of the commit message:
   above). Written before the cause was known; on its own it treats the
   symptom.
 - Tested only in local CrossOver 26.3 builds (Apple M4, macOS 27.3,
-  Rosetta 2, MSync on) that also carried logging patches and a _sigtramp
-  retry. With it, four Practice Range sessions of Evolve Stage 2 didn't
-  freeze (one of them 26 minutes of hard play, one with a DualSense over
-  Bluetooth); 56 to 399 suspends were redelivered per session, and
+  Rosetta 2, MSync on) that also carried a _sigtramp retry, three of them
+  with logging. With it, four Practice Range sessions of Evolve Stage 2
+  didn't freeze (one of them 26 minutes of hard play, one with a DualSense
+  over Bluetooth); in the three logged sessions 56 to 399 suspends were
+  redelivered, and
   uc_sigmask never had SIGUSR1. Together with 0002 (no logging): one
   session, over 30 restarts, no freeze. Without either, seven sessions
   froze within minutes. A handful of sessions on one Mac is not proof.

@@ -26,7 +26,7 @@ Checking it loaded, PlayStation controllers and uninstalling: [Troubleshooting](
 
 ## Limits
 
-- You may still get freezes or crashes, mostly in the Practice Range. The range freezes trace back to a bug in Wine on macOS, not to Rosetta. A one-line Wine patch stopped them in the sessions tested so far, but it needs a patched CrossOver; it's proposed to MacGameFix ([#430](https://github.com/MathiasKowoll/MacGameFix/issues/430), [details](DEVNOTE.md#the-practice-range-freeze)).
+- You may still get freezes or crashes, mostly in the Practice Range. The range freezes trace back to a bug in Wine on macOS, not to Rosetta. On CrossOver 26.3 an optional patched copy of CrossOver fixes them in the sessions tested so far ([how](Instructions/CrossOver.md#practice-range-freeze-fix-optional)). Other setups need the patch in their Wine; it's proposed to MacGameFix ([#430](https://github.com/MathiasKowoll/MacGameFix/issues/430), [details](DEVNOTE.md#the-practice-range-freeze)).
 - This depends on Rosetta 2, which Apple is cutting back after macOS 27.
 
 ## Tested
@@ -37,6 +37,6 @@ Base M4 Mac mini and M5 MacBook Pro (16 GB), macOS 27, CrossOver 26.3 and Sikaru
 
 What causes each problem, how the files deal with it, and what would fix it, for the mod's developers, Wine developers and anyone digging in: [DEVNOTE.md](DEVNOTE.md).
 
-To build from source: `brew install mingw-w64`, then `./build.sh`. The files in `bin/` are what that produces.
+To build from source: `brew install mingw-w64`, then `./build.sh`. The files in `bin/` are what that produces. The patched `ntdll.so` in `wine/` is built separately; its source is in [wine/README.md](wine/README.md).
 
 MIT license, see [LICENSE](LICENSE).

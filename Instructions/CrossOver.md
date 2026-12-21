@@ -15,6 +15,23 @@ Start the game from that launcher every time. Started any other way, the files a
 
 If macOS asks whether the launcher may run in the background, choose **Allow**; with **Don't Allow** the client hangs when it starts.
 
+## Practice Range freeze fix (optional)
+
+The Practice Range can freeze (picture stops, music keeps playing) because of a bug in CrossOver's Wine. This makes a patched copy of CrossOver that fixes it. Your normal CrossOver isn't changed, and both use the same bottles. Only for CrossOver 26.3.0.39832; the script checks and refuses any other version.
+
+1. Quit CrossOver.
+2. In Terminal, in the repo folder:
+
+   ```sh
+   ./install-crossover-fix.sh
+   ```
+
+   It makes `CrossOver-Evolve.app` next to your CrossOver (set `CROSSOVER_APP` if CrossOver isn't in `/Applications`).
+3. Open CrossOver-Evolve. macOS blocks it the first time: go to System Settings › Privacy & Security, scroll to Security, click **Open Anyway** next to the message about CrossOver-Evolve, and open it again.
+4. Start Evolve from your launcher in CrossOver-Evolve, as before. Don't run CrossOver and CrossOver-Evolve at the same time.
+
+To undo it, delete `CrossOver-Evolve.app`. If CrossOver-Evolve offers to update itself, skip it: the update would replace the fixed file. The fix is built for one CrossOver version, so after you update your normal CrossOver, the script refuses until there's a build for the new version. What's in the patch and its source: [wine/README.md](../wine/README.md).
+
 `install-crossover.sh` copies `bin/` to `C:\drshim` in the bottle and replaces the bottle's `robocopy.exe`, which in CrossOver is a stub that copies nothing (the cause of the update loop). If CrossOver or your bottles are somewhere unusual, set `CROSSOVER_APP` or `CX_BOTTLE_PATH` first.
 
 ## Settings
