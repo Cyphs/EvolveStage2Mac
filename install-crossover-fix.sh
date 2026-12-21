@@ -65,8 +65,9 @@ fi
 echo "Made $DEST"
 echo "Next:"
 echo "  1. Quit CrossOver."
-echo "  2. Open $NAME. macOS will block it once: go to System Settings > Privacy & Security,"
-echo "     find the message about $NAME under Security, click Open Anyway, and open it again."
+echo "  2. Open $NAME. The first time, macOS says it's damaged, because a file in it was changed."
+echo "     Click Cancel (not Move to Trash), go to System Settings > Privacy & Security, and click"
+echo "     Open Anyway next to the message about $NAME. Click Open and enter your Mac password."
 if [ "$NAME" = CrossOver-EvolveTest ]; then
   echo "  3. In the test client's bottle, start C:\\drshim\\PlayEvolveTest.bat (install-crossover.sh puts it there)."
   echo "     More, if Play still fails: Instructions/Troubleshooting.md, Test Environment client."

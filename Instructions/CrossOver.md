@@ -27,7 +27,7 @@ The game can freeze (picture stops, music keeps playing), most often seen in the
    ```
 
    It makes `CrossOver-Evolve.app` next to your CrossOver (set `CROSSOVER_APP` if CrossOver isn't in `/Applications`).
-3. Open CrossOver-Evolve. macOS blocks it the first time: go to System Settings › Privacy & Security, scroll to Security, click **Open Anyway** next to the message about CrossOver-Evolve, and open it again.
+3. Open CrossOver-Evolve. The first time, macOS says it's damaged and should be moved to the Trash. It isn't damaged; macOS says that because a file in it was changed. Click **Cancel**, go to System Settings › Privacy & Security, scroll to Security and click **Open Anyway** next to the message about CrossOver-Evolve. Click **Open** and enter your Mac password.
 4. Start Evolve from your launcher in CrossOver-Evolve, as before. Don't run CrossOver and CrossOver-Evolve at the same time.
 
 If you made it with an earlier version of this repo, run the script again to get the current `ntdll.so` (delete `CrossOver-Evolve.app.old` afterwards). To undo it, delete `CrossOver-Evolve.app`. If CrossOver-Evolve offers to update itself, skip it: the update would replace the fixed file. The fix is built for one CrossOver version, so after you update your normal CrossOver, the script refuses until there's a build for the new version. What's in the patch and its source: [wine/README.md](../wine/README.md).
