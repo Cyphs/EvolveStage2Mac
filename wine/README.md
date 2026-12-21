@@ -30,8 +30,8 @@ SHA-256 of CodeWeavers' original, which the install script checks for before it 
 
 They're built from the same CodeWeavers source with `patches/0005-crypt32-ncrypt-keys-pfx-export.patch` (what it changes is at the top of the patch), as `lib/wine/x86_64-windows/crypt32.dll` and `lib/wine/x86_64-unix/crypt32.so`. Tested with that client only: it makes and reloads its certificate and starts the game.
 
-These two weren't built with MacGameFix's script but with Wine's own `configure` (`--host=x86_64-apple-darwin --enable-archs=x86_64 --without-gnutls`, other optional libraries off too) and llvm-mingw. `SONAME_LIBGNUTLS` was then set to `libgnutls.30.dylib` in `include/config.h`, with GnuTLS's headers (including `gnutls/pkcs12.h`) on the include path, so `crypt32.so` loads the GnuTLS that comes with CrossOver.
+These two weren't built with MacGameFix's script but with Wine's own `configure` (`--host=x86_64-apple-darwin --enable-archs=x86_64 --without-gnutls`, other optional libraries off too) and llvm-mingw. `SONAME_LIBGNUTLS` was then set to `libgnutls.30.dylib` in `include/config.h`, with declarations for `gnutls/pkcs12.h` and `gnutls/crypto.h` on the include path (GnuTLS 3.8's own headers have them), so `crypt32.so` loads the GnuTLS that comes with CrossOver.
 
 SHA-256:
-- `test-client/crypt32.dll`: `8b50dc53beb6c3f1ecdf2e344348bad27f179ba0947142186592e01673463b92` (CodeWeavers' original: `c45a99a3ac159b51192c76ba693a5214767c84c84c623646e6aac9b29973db98`)
-- `test-client/crypt32.so`: `3332c4223f83738e76881b42886e08753a1a31dae2da11a0db5990c3e23d8370` (CodeWeavers' original: `6f13094d768fa0f751d26c8656fe9a20e53493ae6e6a4c6ca2024198726fc2db`)
+- `test-client/crypt32.dll`: `33696430e14d8e7a72754d1749267b9415987a0d0bee1bf8cf8b8d35934b623f` (CodeWeavers' original: `c45a99a3ac159b51192c76ba693a5214767c84c84c623646e6aac9b29973db98`)
+- `test-client/crypt32.so`: `35c3b5de947db68dfe12bc603d6341c86279b7ba04a3a1255e6f260fc107073f` (CodeWeavers' original: `6f13094d768fa0f751d26c8656fe9a20e53493ae6e6a4c6ca2024198726fc2db`)

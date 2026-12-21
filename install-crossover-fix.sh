@@ -29,8 +29,8 @@ DEST="$(dirname "$APP")/$NAME.app"
 FILES="$W/x86_64-unix/ntdll.so wine/$VERSION/ntdll.so 0b4e2fdf6e2d1525cdca4e64de6287f58a3fd349de08084d4403526bb0ead48f ab32585d767ae631154235861a2e0e8ea61bd09267a2dd341a439e3e8ed071fc"
 if [ "$NAME" = CrossOver-EvolveTest ]; then
   FILES="$FILES
-$W/x86_64-windows/crypt32.dll wine/$VERSION/test-client/crypt32.dll 8b50dc53beb6c3f1ecdf2e344348bad27f179ba0947142186592e01673463b92 c45a99a3ac159b51192c76ba693a5214767c84c84c623646e6aac9b29973db98
-$W/x86_64-unix/crypt32.so wine/$VERSION/test-client/crypt32.so 3332c4223f83738e76881b42886e08753a1a31dae2da11a0db5990c3e23d8370 6f13094d768fa0f751d26c8656fe9a20e53493ae6e6a4c6ca2024198726fc2db"
+$W/x86_64-windows/crypt32.dll wine/$VERSION/test-client/crypt32.dll 33696430e14d8e7a72754d1749267b9415987a0d0bee1bf8cf8b8d35934b623f c45a99a3ac159b51192c76ba693a5214767c84c84c623646e6aac9b29973db98
+$W/x86_64-unix/crypt32.so wine/$VERSION/test-client/crypt32.so 35c3b5de947db68dfe12bc603d6341c86279b7ba04a3a1255e6f260fc107073f 6f13094d768fa0f751d26c8656fe9a20e53493ae6e6a4c6ca2024198726fc2db"
 fi
 sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
 
