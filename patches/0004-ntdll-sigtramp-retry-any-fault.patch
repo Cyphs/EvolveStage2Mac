@@ -1,3 +1,7 @@
+Replaced from v0.6 by 0006-finewine-0014-sigtramp-retry-v2.patch: FineWine's updated 0014
+(https://github.com/stoicswe/FineWine/pull/206) moves the retry the same way and shortens its
+window to 1 ms. Kept for the v0.4 and v0.5 builds and old links.
+
 ntdll: retry any fault at _sigtramp, not just an invalid opcode (macOS)
 
 Goes on top of FineWine's 0014 (0003-finewine-0014-sigtramp-retry.patch here), which retries

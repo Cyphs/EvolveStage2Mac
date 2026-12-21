@@ -75,7 +75,7 @@ Sessions that loaded the Practice Range kept freezing, on restarts, Esc and alt-
 - Your client's suspends aren't the trigger: it froze with them blocked.
 - Snapshots of a frozen game need care: some seconds after `FREEZE_DETECTED` your client suspends the game's threads to capture them, and they then show up stopped in Wine's SIGUSR1 handler too.
 - What sets it off is a fault inside one of Wine's guarded system calls, about 1,800 a second in one traced range session, almost all from one thread. I don't know which code makes those calls; it could be the game, your hook DLL in the game, or my DLLs. A guess: reads of the process's own memory through `ReadProcessMemory` at unmapped addresses.
-- The fix changes CrossOver's own `ntdll.so`, so it can't ship as a mod file. It's proposed to MacGameFix ([#430](https://github.com/MathiasKowoll/MacGameFix/issues/430)).
+- The fix changes CrossOver's own `ntdll.so`, so it can't ship as a mod file. FineWine includes it ([#208](https://github.com/stoicswe/FineWine/pull/208)); MacGameFix won't ship it for 26.3 ([#430](https://github.com/MathiasKowoll/MacGameFix/issues/430)).
 
 ### Performance notes
 
@@ -115,17 +115,18 @@ Results on one Mac (M4, macOS 27.3, CrossOver 26.3.0.39832), MSync on, range res
 - 0001 (with the `_sigtramp` retry below): four sessions, no freeze. 26 minutes of hard play; well over 30 restarts; about 13 minutes with a DualSense over Bluetooth, controller working; one more on a build without logging.
 - 0002 alone, on otherwise stock 26.3: one session of well over 30 restarts, no freeze.
 - Both together, with the `_sigtramp` retry: one session of over 30 restarts, long unfocused stretches and the window moved to another monitor, no freeze.
-- That's six sessions on one machine, not proof. Every run had `drshim` loaded.
+- Both together, with FineWine's updated `_sigtramp` retry (the v0.6 build): one session of 38 restarts, no freeze.
+- That's seven sessions on one machine, not proof. Every run had `drshim` loaded.
 
 This replaces some earlier ideas. Rosetta isn't the cause, as I first guessed. MSync is unclear: the earlier runs I counted as MSync off probably weren't, because the bottle's `cxbottle.conf` sets `WINEMSYNC` to 1 and that overrides the environment variable.
 
-For players on CrossOver 26.3.0.39832, `install-crossover-fix.sh` makes a copy of CrossOver with an `ntdll.so` built from these patches plus the two `_sigtramp` ones below ([wine/README.md](wine/README.md) has the source and build).
+For players on CrossOver 26.3.0.39832, `install-crossover-fix.sh` makes a copy of CrossOver with an `ntdll.so` built from these patches plus FineWine's `_sigtramp` retry below ([wine/README.md](wine/README.md) has the source and build).
 
-Both patches are proposed to MacGameFix, which builds Wine patches for CrossOver ([MacGameFix #430](https://github.com/MathiasKowoll/MacGameFix/issues/430)), and will be offered to CodeWeavers and FineWine.
+MacGameFix reproduced the cause but doesn't patch CrossOver 26.3 or `ntdll.so` in bottles ([MacGameFix #430](https://github.com/MathiasKowoll/MacGameFix/issues/430)). FineWine added the `_longjmp` change ([FineWine #208](https://github.com/stoicswe/FineWine/pull/208)). CodeWeavers has the report.
 
 ### Threads die at _sigtramp while being suspended
 
-A test program on unmodified CrossOver 26.3, with no game and no DLLs, makes threads die when they take execute faults while being suspended (`src/rtest.c`: 16 threads take execute faults that a vectored handler returns from, while another thread suspends them and reads their context). Wine prints `nested exception on signal stack` at `_sigtramp`. Those faults arrive while Wine is delivering the suspend signal (SIGBUS, trap 14). This one has only been seen under Rosetta. Retrying any fault at `_sigtramp` stops it; FineWine's existing retry (0014) only covers invalid-instruction faults. It's likely what killed the game's main thread in [part 2](#2-the-main-thread-dies-when-the-client-suspends-it) before `drgate` routed suspends to safe points.
+A test program on unmodified CrossOver 26.3, with no game and no DLLs, makes threads die when they take execute faults while being suspended (`src/rtest.c`: 16 threads take execute faults that a vectored handler returns from, while another thread suspends them and reads their context). Wine prints `nested exception on signal stack` at `_sigtramp`. Those faults arrive while Wine is delivering the suspend signal (SIGBUS, trap 14). This one has only been seen under Rosetta. Retrying any fault at `_sigtramp` stops it. FineWine's first retry (0014) only covered invalid-instruction faults; its updated one covers any fault ([FineWine #206](https://github.com/stoicswe/FineWine/pull/206)), and that's the one in the build here (`patches/0006`; `0004` was this repo's earlier version). It's likely what killed the game's main thread in [part 2](#2-the-main-thread-dies-when-the-client-suspends-it) before `drgate` routed suspends to safe points.
 
 ### Debug registers under Rosetta
 

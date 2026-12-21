@@ -26,7 +26,7 @@ case "$1" in
 esac
 DEST="$(dirname "$APP")/$NAME.app"
 # Each line: file in the app, file in this repo, its SHA-256, SHA-256 of CodeWeavers' original.
-FILES="$W/x86_64-unix/ntdll.so wine/$VERSION/ntdll.so de5bbf7e74c8eb285752dc96108169c471320d82ebdfe802b05e90a4f6ee87bb ab32585d767ae631154235861a2e0e8ea61bd09267a2dd341a439e3e8ed071fc"
+FILES="$W/x86_64-unix/ntdll.so wine/$VERSION/ntdll.so 0b4e2fdf6e2d1525cdca4e64de6287f58a3fd349de08084d4403526bb0ead48f ab32585d767ae631154235861a2e0e8ea61bd09267a2dd341a439e3e8ed071fc"
 if [ "$NAME" = CrossOver-EvolveTest ]; then
   FILES="$FILES
 $W/x86_64-windows/crypt32.dll wine/$VERSION/test-client/crypt32.dll 8b50dc53beb6c3f1ecdf2e344348bad27f179ba0947142186592e01673463b92 c45a99a3ac159b51192c76ba693a5214767c84c84c623646e6aac9b29973db98

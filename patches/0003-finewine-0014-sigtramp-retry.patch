@@ -1,3 +1,6 @@
+Replaced from v0.6 by 0006-finewine-0014-sigtramp-retry-v2.patch, FineWine's updated 0014
+(https://github.com/stoicswe/FineWine/pull/206). Kept for the v0.4 and v0.5 builds and old links.
+
 ntdll: retry signal delivery when Rosetta faults at _sigtramp
 
 Under Rosetta, a signal delivered to a thread that is already on its signal stack sometimes
