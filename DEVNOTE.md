@@ -149,11 +149,11 @@ Tried on 2026-12-20 with client 0.2.113 on macOS 27 under Rosetta, offline, up t
 All of this was worked out with AI assistance. If you try the same, with or without AI, these are the things that cost time here:
 
 - Keep the mod's files original, and don't patch or decrypt `Evolve.exe`: parts of it checksum their own code. Everything here works from outside, through DLLs loaded next to it.
-- Don't press Play online with experimental DLLs or Wine builds. The client sends crash tickets to the mod developers, and experimental builds make noise there (see TICKET-24WGCV).
+- Try a new DLL or Wine build in the Practice Range before taking it online, so a bad build doesn't drop you out of a match.
 - Test a Wine change on a copy of `CrossOver.app` with only the changed module swapped (`ntdll.so` here), from the same CrossOver version. macOS blocks the copy the first time; allow it under System Settings › Privacy & Security, "Open Anyway". A copy of the bottle keeps the real one safe.
 - CrossOver's `WINEMSYNC` setting in `cxbottle.conf` overrides the environment variable, so check the bottle's file before counting a run as MSync off.
 - `CX_DEBUGMSG=err+all` turns on every trace channel: gigabytes of log, and the game slows down enough to hide timing bugs. Name only the channels you need.
-- The freeze is chance: each range restart may or may not freeze. One clean session says little; count restarts and sessions, and compare with how often it froze before.
+- The freeze is chance: each range restart may or may not freeze. On stock CrossOver 26.3 it usually comes within 2 to 6 restarts (once after one); with the fix, 30 to 38 restarts per session passed without one. Count restarts and sessions, and compare with a stock run on the same day. For testing a Wine change, a test without the game is faster: `src/sigmask.c` shows the mask reset directly, and FineWine's Wine test freezes in seconds without the fix ([FineWine #208](https://github.com/stoicswe/FineWine/pull/208)). The cause and the patches: [the freeze](#the-freeze-longjmp-on-macos-unblocks-signals-in-every-thread), [patches/](patches/).
 - `sample <pid>` on the frozen `wine` process shows where every thread is stuck. Take it within seconds, before the client's own capture suspends threads.
 
 ### Tests in this repo
