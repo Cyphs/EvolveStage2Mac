@@ -120,13 +120,27 @@ Results on one Mac (M4, macOS 27.3, CrossOver 26.3.0.39832), MSync on, range res
 
 This replaces some earlier ideas. Rosetta isn't the cause, as I first guessed. MSync is unclear: the earlier runs I counted as MSync off probably weren't, because the bottle's `cxbottle.conf` sets `WINEMSYNC` to 1 and that overrides the environment variable.
 
-For players on CrossOver 26.3.0.39832, `install-crossover-fix.sh` makes a copy of CrossOver with an `ntdll.so` built from these patches plus FineWine's `_sigtramp` retry below ([wine/README.md](wine/README.md) has the source and build).
+For players on CrossOver 26.3.0.39832, `install-crossover-fix.sh` makes a copy of CrossOver with an `ntdll.so` built from these patches plus FineWine's `_sigtramp` retry and the MSync fix, both below ([wine/README.md](wine/README.md) has the source and build).
 
 MacGameFix reproduced the cause but doesn't patch CrossOver 26.3 or `ntdll.so` in bottles ([MacGameFix #430](https://github.com/MathiasKowoll/MacGameFix/issues/430)). FineWine added the `_longjmp` change ([FineWine #208](https://github.com/stoicswe/FineWine/pull/208)). CodeWeavers has the report.
 
 ### Threads die at _sigtramp while being suspended
 
 A test program on unmodified CrossOver 26.3, with no game and no DLLs, makes threads die when they take execute faults while being suspended (`src/rtest.c`: 16 threads take execute faults that a vectored handler returns from, while another thread suspends them and reads their context). Wine prints `nested exception on signal stack` at `_sigtramp`. Those faults arrive while Wine is delivering the suspend signal (SIGBUS, trap 14). This one has only been seen under Rosetta. Retrying any fault at `_sigtramp` stops it. FineWine's first retry (0014) only covered invalid-instruction faults; its updated one covers any fault ([FineWine #206](https://github.com/stoicswe/FineWine/pull/206)), and that's the one in the build here (`patches/0006`; `0004` was this repo's earlier version). It's likely what killed the game's main thread in [part 2](#2-the-main-thread-dies-when-the-client-suspends-it) before `drgate` routed suspends to safe points.
+
+### A deadlock in MSync
+
+Found on 2026-12-21 while testing the freeze fix. It's a separate bug, in stock CrossOver 26.3 too. `get_shm_slow()` in `msync.c` takes a lock without blocking SIGUSR1. If a thread is suspended while it holds that lock, and the thread that suspended it calls `GetThreadContext`, that call ends up waiting for the same lock, so the suspended thread is never resumed. Only the first use of a page of MSync's object table goes through there, so it's rare.
+
+[patches/0007-ntdll-msync-block-signals-shm-lock.patch](patches/0007-ntdll-msync-block-signals-shm-lock.patch) blocks the signals around the lock, as Wine does for its other locks. `src/mslock.c` shows the bug without the game:
+
+| CrossOver 26.3.0.39832 | Result |
+|---|---|
+| stock | hangs (2 of 2) |
+| with the freeze fix only | hangs (2 of 2); not without `GetThreadContext` or with MSync off (1 run each) |
+| with 0007 as well | finishes (5 of 5) |
+
+I haven't seen it freeze Evolve: none of the saved samples of a frozen game show this lock. With 0007 the game ran one offline session of 13 minutes and one of about 7 minutes with the normal client, both with range restarts and no freeze.
 
 ### Debug registers under Rosetta
 
@@ -146,15 +160,15 @@ Tried on 2026-12-20 with client 0.2.113 on macOS 27 under Rosetta, offline, up t
 
 ### Native ARM Wine
 
-Rosetta is cut back after macOS 27: from macOS 28 it stays only for ["certain older, unmaintained games"](https://support.apple.com/en-us/102527), and Apple hasn't said whether Wine counts. Native ARM builds of Wine use FEX to translate the game instead. None of them runs Modded Evolve well enough to play yet, and the DLLs in `bin/` don't support them: `drshim.dll` doesn't recognise their `ntdll`, logs `nothing installed` and does nothing.
+Rosetta is cut back after macOS 27: from macOS 28 it stays only for ["certain older, unmaintained games"](https://support.apple.com/en-us/102527), and Apple hasn't said whether Wine counts. Native ARM builds of Wine use FEX to translate the game instead. GameHub's gets close with a test version of the shim, offline only so far, but it can still freeze (below). The DLLs in `bin/` don't support ARM Wine: `drshim.dll` doesn't recognise their `ntdll`, logs `nothing installed` and does nothing.
 
 Tried offline on an M4 Mac mini, macOS 27.3:
 
 | Build | Without the shim | With a test version of the shim |
 |---|---|---|
 | FineWine 3.5.2 (Wine 12.0-rc1), 2026-12-21 | `Runaway thread` after about 55 s | reaches the menu and the Practice Range |
-| GameHub 0.8.613, `wine-proton-arm64_11.0` with FEX-1106, 2026-12-20 | exits after about 50 s | exits at about the same point, before setting any breakpoints; cause not found |
-| the same with Cross86 | the client crashes at start | not tried |
+| GameHub 0.8.613, `wine-proton-arm64_11.0` with FEX-1106, 2026-12-20 and 21 | exits after about 50 s | playable offline in the Practice Range, with one .NET setting changed (below) |
+| the same with Cross86 | the client crashes at start | breakpoint tests fail, so the game wasn't tried |
 
 CrossOver's ARM preview hasn't been tried.
 
@@ -165,7 +179,30 @@ On FineWine:
 - Hooks placed on the x64 entry points in `ntdll` were enough, also for calls that go through `kernel32`.
 - Speed: 60 fps in the menu, but mostly 5 to 20 fps in the Practice Range while shaders were compiling, and about 49 standing still afterwards (estimated from the breakpoint count). Too slow to play. One session ran 34 minutes with no error in the shim's log.
 - `FEX_DISKCACHE=1` didn't help start-up: 45 to 46 s without it, 48 to 49 s with a filled cache.
-- The [freeze](#the-freeze-longjmp-on-macos-unblocks-signals-in-every-thread) isn't limited to Rosetta. FineWine's fix was merged after 3.5.2. Range restarts weren't tested here.
+- The [freeze](#the-freeze-longjmp-on-macos-unblocks-signals-in-every-thread) isn't limited to Rosetta. FineWine's fix was merged after 3.5.2, and 3.5.2 freezes within 2 seconds in a test without the game (below).
+
+On GameHub's ARM Wine with FEX, the test version needed more:
+
+- The exception record is at `rsp+0x1088`.
+- `kernelbase` doesn't go through the x64 entry points in `ntdll`, so `SetThreadContext`, `GetThreadContext`, `SuspendThread` and `VirtualProtect` have to be hooked in `kernelbase` as well.
+- `GetThreadContext` drops the debug register flag from `ContextFlags` (asked for `0x10001f`, got `0x10000b`; FineWine keeps it). The game appears to read the context, edit it and write it back, so its breakpoints were never set. Putting the flag back fixes that; `drtest2` and `drtest3` pass with it.
+- The client's .NET stops with `Internal CLR error` or an access violation within two minutes (3 of 3 runs), also without `drgate` and with FEX tuning on Compatible. With `DOTNET_EnableWriteXorExecute=0` in its environment (FEX on Compatible) it didn't crash in three runs, the longest 18 minutes. My guess: .NET writes new code through a second mapping of the same memory, and FEX keeps running its old translation. FineWine doesn't need the setting.
+- Loading the Practice Range got stuck in the shim. The game writes to a page that holds a breakpoint. Under CrossOver that page is recorded as writable (`0x80`), here as `0x20`, so the shim kept reopening it read-only and the write failed forever. Opening it writable after a write fault fixes it. My guess: FEX write-protects code it has translated.
+- Speed: about 53 to 58 fps in the Practice Range, lower when moving around (estimated from the breakpoint count, and about 57 standing still on an fps counter). The game limits itself to 30 fps when it isn't in front.
+- One session ran 18 minutes with more than 6 range restarts and no freeze. The freeze is still there, though (next).
+
+The freeze can be tested without the game. This follows the description in [FineWine PR 208](https://github.com/stoicswe/FineWine/pull/208): four threads call `WriteFile` with a bad buffer, four make server calls, two suspend and resume those four.
+
+| Wine | Result |
+|---|---|
+| CrossOver 26.3, stock | locks up at once |
+| CrossOver 26.3 with the `ntdll.so` from this repo | no thread stuck in 18 s |
+| GameHub 0.8.613, `wine-proton-arm64_11.0` with FEX-1106 | all four stuck after 2 s |
+| FineWine 3.5.2 | all four stuck after 2 s |
+
+With good buffers nothing gets stuck on any of them. A harsher version, which also reads the suspended threads' registers, can hang on a build that has only the freeze fix. That's a separate bug, [in MSync](#a-deadlock-in-msync). The test is `src/fztest.c`.
+
+Cross86 can't work with this approach: it doesn't keep debug registers, and code on no-execute pages runs without a fault (`nxtest`: 0 of 200).
 
 ## For anyone digging into this themselves
 
@@ -192,7 +229,7 @@ tstress.exe <tid> <seconds> 5               suspends that thread about 150 times
 tstress.exe <tid> <seconds> 5 drgate.dll    the same, through the gate
 ```
 
-Two more, as source only: `src/rtest.c` (Windows, build with mingw) is the `_sigtramp` reproducer, and `src/sigmask.c` (native macOS) is the signal-mask test. Build and run steps are at the top of each.
+Four more, as source only: `src/rtest.c`, `src/fztest.c` and `src/mslock.c` (Windows, build with mingw) reproduce the `_sigtramp` bug, the freeze and the MSync deadlock, and `src/sigmask.c` (native macOS) is the signal-mask test. Build and run steps are at the top of each.
 
 ## What is verified and what is not
 

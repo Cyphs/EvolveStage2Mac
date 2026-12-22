@@ -1,0 +1,37 @@
+Subject: [PATCH] ntdll: Block signals while holding MSync's shm_addrs_lock.
+
+get_shm_slow() takes shm_addrs_lock with SIGUSR1 unblocked, so a thread can be
+suspended while it holds the lock. If the suspending thread then calls
+GetThreadContext(), NtGetContextThread() waits on the context handle, msync
+looks up that handle's page, and when the page isn't mapped yet in this process
+it needs the same lock. The suspended thread is never resumed, and every other
+thread that needs a new page hangs too.
+
+Block server_block_set around the lock, as server_enter_uninterrupted_section()
+does for ntdll's other locks. Only the first use of a page by a process takes
+this path.
+
+---
+--- a/dlls/ntdll/unix/msync.c
++++ b/dlls/ntdll/unix/msync.c
+@@ -514,8 +514,12 @@
+ {
+     int entry  = (idx * 16) / pagesize;
+     int offset = (idx * 16) % pagesize;
++    sigset_t sigset;
+     void *ret;
+ 
++    /* A thread suspended while it holds the lock would block a suspender that waits
++     * for its context: NtGetContextThread() waits on a handle, which can end up here. */
++    pthread_sigmask( SIG_BLOCK, &server_block_set, &sigset );
+     os_unfair_lock_lock( &shm_addrs_lock );
+ 
+     if (entry >= shm_addrs_size)
+@@ -543,6 +547,7 @@
+     ret = (void *)((unsigned long)shm_addrs[entry] + offset);
+ 
+     os_unfair_lock_unlock( &shm_addrs_lock );
++    pthread_sigmask( SIG_SETMASK, &sigset, NULL );
+ 
+     return ret;
+ }
