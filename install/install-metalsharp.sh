@@ -1,7 +1,7 @@
 #!/bin/sh
 # Sets up Modded Evolve on MetalSharp Wine (the x86_64 app).
-#   ./install-metalsharp.sh "/path/to/Modded Evolve setup.exe"
-#   ./install-metalsharp.sh                                      again later, to update the files or repair the setup
+#   ./install/install-metalsharp.sh "/path/to/Modded Evolve setup.exe"
+#   ./install/install-metalsharp.sh                                      again later, to update the files or repair the setup
 # What it does:
 #   - finds MetalSharp-Wine-x86_64.app in Applications (set METALSHARP_APP if it is somewhere else); the app is not changed
 #   - runs install-prefix.sh, which makes the prefix, unpacks the client into it without running the setup, and puts the
@@ -11,7 +11,7 @@
 #   - makes "Play Modded Evolve.command" in the prefix folder, which starts the client with all of this
 # The prefix is ~/Games/modded-evolve. Set EVOLVE_PREFIX to use another folder.
 set -e
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
 SETUP="$1"
 PREFIX="${EVOLVE_PREFIX:-$HOME/Games/modded-evolve}"
 APP="${METALSHARP_APP:-}"
@@ -30,7 +30,7 @@ VERSION="$(defaults read "$APP/Contents/Info.plist" CFBundleShortVersionString 2
 
 # MetalSharp wants the same setting for everything that runs in a prefix.
 export WINEMSYNC=1
-"$HERE/install-prefix.sh" "$PREFIX" "$WINE" "$SETUP"
+"$HERE/install/install-prefix.sh" "$PREFIX" "$WINE" "$SETUP"
 PREFIX="$(cd "$PREFIX" && pwd)"
 [ -n "$(find "$PREFIX/drive_c/users" -maxdepth 6 -name ModdedEvolveLauncher.exe -path '*/Programs/*' 2>/dev/null | head -1)" ] || {
   echo "The client isn't in the prefix. Run this again with the path to the setup file."; exit 1; }

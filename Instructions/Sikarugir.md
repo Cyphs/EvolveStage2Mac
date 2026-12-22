@@ -9,7 +9,7 @@ If you'd prefer a free alternative to CrossOver, [Sikarugir](https://github.com/
 **New install:** open the new wrapper, click **Install Software**, then **Choose Setup Executable**, and pick the Modded Evolve setup file. When the setup is done, close the client and click **OK** on the wrapper's "Choose Executable" question. Then run
 
 ```sh
-./install-sikarugir.sh "/path/to/Your Wrapper.app"
+./install/install-sikarugir.sh "/path/to/Your Wrapper.app"
 ```
 
 and open the wrapper app to play. If the wrapper doesn't open again right after you close the client, give it a moment.
@@ -17,7 +17,7 @@ and open the wrapper app to play. If the wrapper doesn't open again right after 
 **Coming from CrossOver:** leave the wrapper empty and run
 
 ```sh
-./install-sikarugir.sh "/path/to/Your Wrapper.app" --from-crossover "Your Bottle Name"
+./install/install-sikarugir.sh "/path/to/Your Wrapper.app" --from-crossover "Your Bottle Name"
 ```
 
 This copies the client, the game and your account out of the bottle, and it works even if CrossOver itself no longer starts. Play by opening `Play Modded Evolve.command`, which the script puts next to the wrapper. Opening the wrapper app directly will ask you to recover the account.

@@ -25,7 +25,7 @@ Install, close the client if it opens, then from this repo's folder:
 ```
 "$(dirname "$CX")/wineserver" -w
 "$WINE" wineboot -u
-./install-prefix.sh "$WINEPREFIX" "$WINE" "/path/to/dxvk/x64"
+./install/install-prefix.sh "$WINEPREFIX" "$WINE" "/path/to/dxvk/x64"
 ```
 
 The first line waits until the first Wine has fully closed. Start the client with this every time:
@@ -41,6 +41,6 @@ The first line waits until the first Wine has fully closed. Start the client wit
 ```
 export WINEPREFIX="$HOME/evolve-prefix"
 WINE="/path/to/Wine Staging.app/Contents/Resources/wine/bin/wine"
-./install-prefix.sh "$WINEPREFIX" "$WINE" "/path/to/dxvk/x64" "/path/to/Modded Evolve setup file.exe"
+./install/install-prefix.sh "$WINEPREFIX" "$WINE" "/path/to/dxvk/x64" "/path/to/Modded Evolve setup file.exe"
 "$WINE" cmd /c 'C:\drshim\PlayEvolve.bat'
 ```

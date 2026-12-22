@@ -1,6 +1,6 @@
 #!/bin/sh
 # Puts the files from bin/ into a CrossOver bottle that already has Modded Evolve installed.
-#   ./install-crossover.sh "Bottle Name"
+#   ./install/install-crossover.sh "Bottle Name"
 # What it does:
 #   - copies bin/* to C:\drshim in the bottle
 #   - replaces the bottle's robocopy.exe (a stub in CrossOver's Wine that copies nothing, which makes the client's
@@ -10,7 +10,7 @@
 set -e
 BOTTLE="$1"
 [ -n "$BOTTLE" ] || { echo "usage: $0 \"Bottle Name\""; exit 1; }
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
 APP="${CROSSOVER_APP:-/Applications/CrossOver.app}"
 BOTTLES="${CX_BOTTLE_PATH:-$HOME/Library/Application Support/CrossOver/Bottles}"
 WINE="$APP/Contents/SharedSupport/CrossOver/bin/wine"

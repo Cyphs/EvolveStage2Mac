@@ -1,10 +1,10 @@
 #!/bin/sh
 # Puts the files from bin/ into a Sikarugir wrapper.
 #
-#   ./install-sikarugir.sh "/path/to/Wrapper.app"
+#   ./install/install-sikarugir.sh "/path/to/Wrapper.app"
 #       for a wrapper that already has Modded Evolve installed in it
 #
-#   ./install-sikarugir.sh "/path/to/Wrapper.app" --from-crossover "Bottle Name"
+#   ./install/install-sikarugir.sh "/path/to/Wrapper.app" --from-crossover "Bottle Name"
 #       for an empty wrapper: also copies the client, the game and your account from a CrossOver bottle
 #       (works even if CrossOver itself no longer runs; set CX_BOTTLE_PATH if the bottles are not in the usual place)
 #
@@ -15,7 +15,7 @@
 set -e
 APP="$1"
 [ -n "$APP" ] || { echo "usage: $0 \"/path/to/Wrapper.app\" [--from-crossover \"Bottle Name\"]"; exit 1; }
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$(cd "$APP" && pwd)"
 C="$APP/Contents/SharedSupport/prefix/drive_c"
 LAUNCH="$APP/Contents/MacOS/wineskinlauncher"

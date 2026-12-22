@@ -1,6 +1,6 @@
 #!/bin/sh
 # Puts the files from bin/ into a Wine prefix (for Wine setups other than CrossOver and Sikarugir).
-#   ./install-prefix.sh "/path/to/prefix" ["/path/to/wine"] ["/path/to/dxvk/x64"] ["/path/to/Modded Evolve setup.exe"]
+#   ./install/install-prefix.sh "/path/to/prefix" ["/path/to/wine"] ["/path/to/dxvk/x64"] ["/path/to/Modded Evolve setup.exe"]
 # The prefix is the folder that holds drive_c. The other arguments can come in any order. What it does:
 #   - with a setup file given: creates the prefix if it is missing and unpacks the client into it with
 #     tools/innoextract.exe, without running the setup (stock Wine 11 cannot run it)
@@ -25,7 +25,7 @@ for a in "$@"; do
     *) if [ -d "$a" ]; then DXVK="$a"; else WINE="$a"; fi ;;
   esac
 done
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
 C="$PREFIX/drive_c"
 H="$HOME/Library/Application Support/heroic/tools/wine"
 [ -n "$WINE" ] || WINE="$(command -v wine || true)"

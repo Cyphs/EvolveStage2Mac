@@ -11,7 +11,7 @@ Checked up to the game's main menu. A match and online play have not been run th
 5. Download this repo (Code, Download ZIP), open Terminal in the unzipped folder and run:
 
    ```
-   ./install-prefix.sh "$HOME/Games/Heroic/Prefixes/Modded Evolve"
+   ./install/install-prefix.sh "$HOME/Games/Heroic/Prefixes/Modded Evolve"
    ```
 
 6. Back in Heroic, **Select Executable**: `drive_c/drshim/PlayEvolve.bat` inside that prefix folder. In the file window, click **Show Options** and set **Format** to **Scripts**, or the file stays greyed out. **Finish**.
@@ -26,7 +26,7 @@ Checked up to the game's main menu. A match and online play have not been run th
 2. Download this repo, open Terminal in its folder and run this with the path to your setup file:
 
    ```
-   ./install-prefix.sh "$HOME/Games/Heroic/Prefixes/Modded Evolve" "/path/to/Modded Evolve setup file.exe"
+   ./install/install-prefix.sh "$HOME/Games/Heroic/Prefixes/Modded Evolve" "/path/to/Modded Evolve setup file.exe"
    ```
 
 3. In Heroic, **Add Game**. Title: `Modded Evolve`. Under **Show Wine settings**, Wine version: **Wine Staging** (not the DXMT one). **Select Executable**: `drive_c/drshim/PlayEvolve.bat` inside that prefix folder; in the file window, click **Show Options** and set **Format** to **Scripts**. **Finish**.

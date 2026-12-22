@@ -1,7 +1,7 @@
 #!/bin/sh
 # Needs the mingw-w64 cross compiler:  brew install mingw-w64
 set -e
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 mkdir -p bin tests
 x86_64-w64-mingw32-gcc -O2 -s -shared -o bin/drshim.dll src/drshim.c
 x86_64-w64-mingw32-gcc -O2 -s -shared -o bin/drgate.dll src/drgate.c

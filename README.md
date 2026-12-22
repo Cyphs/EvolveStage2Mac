@@ -38,6 +38,6 @@ Base M4 Mac mini and M5 MacBook Pro (16 GB) on macOS 27, mostly in CrossOver 26.
 
 What causes each problem, how the files deal with it, and what would fix it, for the mod's developers, Wine developers and anyone digging in: [DEVNOTE.md](DEVNOTE.md).
 
-To build from source: `brew install mingw-w64`, then `./build.sh`. The files in `bin/` are what that produces. The patched Wine files in `wine/` are built separately; their source is in [wine/README.md](wine/README.md).
+To build from source: `brew install mingw-w64`, then `./src/build.sh`. The files in `bin/` are what that produces. The patched Wine files in `wine/` are built separately; their source is in [wine/README.md](wine/README.md).
 
 MIT license, see [LICENSE](LICENSE), except the Wine files in `wine/`, the Wine patches in `patches/` and `winefix` (`src/winefix.c`, `metalsharp/`), which are LGPL 2.1 like Wine ([wine/COPYING.LIB](wine/COPYING.LIB)), and innoextract in `tools/`, which has [its own](tools/innoextract-LICENSE.txt).

@@ -7,7 +7,7 @@
 3. Open Terminal in the unzipped folder and run this with the path to your setup file:
 
    ```sh
-   ./install-metalsharp.sh "/path/to/Modded Evolve setup file.exe"
+   ./install/install-metalsharp.sh "/path/to/Modded Evolve setup file.exe"
    ```
 
 4. In your home folder, open `Games/modded-evolve` and double-click `Play Modded Evolve.command`. The client can take a minute or two to show. Start it this way every time.
@@ -18,4 +18,4 @@ If Play does nothing after you pick your name, close the client and open it agai
 
 The freeze fix is included, and MetalSharp's app isn't changed.
 
-To update, run `./install-metalsharp.sh` again without the setup file. To uninstall, delete the `modded-evolve` folder, which also deletes the game if the client downloaded it there.
+To update, run `./install/install-metalsharp.sh` again without the setup file. To uninstall, delete the `modded-evolve` folder, which also deletes the game if the client downloaded it there.

@@ -1,8 +1,8 @@
 #!/bin/sh
 # Makes a copy of CrossOver with the patched ntdll.so from wine/, for the freeze where the picture
 # stops and the audio keeps going (a Wine bug, seen mostly in the Practice Range).
-#   ./install-crossover-fix.sh                 makes CrossOver-Evolve.app
-#   ./install-crossover-fix.sh --test-client   makes CrossOver-EvolveTest.app, which also has the patched
+#   ./install/install-crossover-fix.sh                 makes CrossOver-Evolve.app
+#   ./install/install-crossover-fix.sh --test-client   makes CrossOver-EvolveTest.app, which also has the patched
 #                                              crypt32 for the Modded Evolve Test Environment client
 # What it does:
 #   - checks that CrossOver is version 26.3.0.39832 and that the files it replaces are CodeWeavers' originals
@@ -13,7 +13,7 @@
 # Run it again to rebuild the copy, for example after updating CrossOver (it refuses other versions).
 # Set CROSSOVER_APP if CrossOver is not in /Applications.
 set -e
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
 APP="${CROSSOVER_APP:-/Applications/CrossOver.app}"
 APP="${APP%/}"
 VERSION=26.3.0.39832

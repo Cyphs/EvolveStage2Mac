@@ -2,7 +2,7 @@
 
 ## Game freezes
 
-If the picture stops while the music keeps playing (most often in the Practice Range), that's a bug in Wine on macOS, not in these files. On CrossOver 26.3, the [freeze fix](CrossOver.md#freeze-fix-optional) makes a patched copy of CrossOver that stops it in the sessions tested so far. If you made that copy before v0.6, run `./install-crossover-fix.sh` again for the current build. The [MetalSharp Wine](MetalSharp.md) setup includes the fix. Other setups need it in their own Wine ([details](../DEVNOTE.md#the-wine-freeze)).
+If the picture stops while the music keeps playing (most often in the Practice Range), that's a bug in Wine on macOS, not in these files. On CrossOver 26.3, the [freeze fix](CrossOver.md#freeze-fix-optional) makes a patched copy of CrossOver that stops it in the sessions tested so far. If you made that copy before v0.6, run `./install/install-crossover-fix.sh` again for the current build. The [MetalSharp Wine](MetalSharp.md) setup includes the fix. Other setups need it in their own Wine ([details](../DEVNOTE.md#the-wine-freeze)).
 
 ## Checking it loaded
 
@@ -33,7 +33,7 @@ WINEPREFIX="/path/to/prefix" wine reg add 'HKLM\System\CurrentControlSet\Service
 
 The Modded Evolve Test Environment client (0.1.x) does things the normal client doesn't, and under CrossOver 26.3 two of them stop its Play button. If a normal release ever does the same, these fixes apply there too. Tested once, in CrossOver 26.3.0.39832, with the test client in its own bottle and the shim installed with `install-crossover.sh`.
 
-- **Play fails with `CryptographicException`** (in the client's log: `CryptographicException: Success`, from `LocalCertificateAuthority`). Wine's `crypt32` can't do what .NET needs to make and save the client's local certificate. Run `./install-crossover-fix.sh --test-client`: it makes `CrossOver-EvolveTest.app`, a copy of CrossOver with the freeze fix and a patched `crypt32` (what's in it: [wine/README.md](../wine/README.md)). Use that copy for the test client.
+- **Play fails with `CryptographicException`** (in the client's log: `CryptographicException: Success`, from `LocalCertificateAuthority`). Wine's `crypt32` can't do what .NET needs to make and save the client's local certificate. Run `./install/install-crossover-fix.sh --test-client`: it makes `CrossOver-EvolveTest.app`, a copy of CrossOver with the freeze fix and a patched `crypt32` (what's in it: [wine/README.md](../wine/README.md)). Use that copy for the test client.
 - **Play fails after installing the Visual C++ 2012 runtime** (in the log: `too_old` and `RUNTIME_2012_INSTALL_FAILED`). The runtime is there, but Wine answers the version check with its own copies of `msvcr110` and `msvcp110`, which have no version. Tell the bottle to use the installed ones, then press Play again:
 
   ```sh

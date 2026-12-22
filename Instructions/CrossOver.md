@@ -5,7 +5,7 @@
 3. Open Terminal in the unzipped folder and run, with your bottle's name:
 
    ```sh
-   ./install-crossover.sh "Your Bottle Name"
+   ./install/install-crossover.sh "Your Bottle Name"
    ```
 
 4. In CrossOver, select the bottle, click **Run Command**, enter `C:\drshim\PlayEvolve.bat`, tick **Save command as a launcher**, and run it.
@@ -23,7 +23,7 @@ The game can freeze (picture stops, music keeps playing), most often seen in the
 2. In Terminal, in the repo folder:
 
    ```sh
-   ./install-crossover-fix.sh
+   ./install/install-crossover-fix.sh
    ```
 
    It makes `CrossOver-Evolve.app` next to your CrossOver (set `CROSSOVER_APP` if CrossOver isn't in `/Applications`).
