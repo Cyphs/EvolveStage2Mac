@@ -27,7 +27,7 @@ Freezes, checking it loaded, PlayStation controllers, the Test Environment clien
 ## Limits
 
 - You may still get freezes or crashes. The freezes seen so far were mostly in the Practice Range, but they come from a bug in Wine on macOS (not Rosetta) that probably isn't limited to it. On CrossOver 26.3 an optional patched copy of CrossOver fixes them in the sessions tested so far ([how](Instructions/CrossOver.md#freeze-fix-optional)). Other setups need the fix in their Wine: FineWine has merged it ([#208](https://github.com/stoicswe/FineWine/pull/208)), MacGameFix won't add it for CrossOver 26.3 ([#430](https://github.com/MathiasKowoll/MacGameFix/issues/430)), and CodeWeavers has the report ([details](DEVNOTE.md#the-wine-freeze)).
-- This depends on Rosetta 2, which Apple is cutting back after macOS 27.
+- This depends on Rosetta 2, which Apple is cutting back after macOS 27. Native ARM versions of Wine aren't supported yet ([what was tried](DEVNOTE.md#native-arm-wine)).
 
 ## Tested
 

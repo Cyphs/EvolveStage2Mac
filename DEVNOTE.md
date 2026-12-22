@@ -144,6 +144,29 @@ Tried on 2026-12-20 with client 0.2.113 on macOS 27 under Rosetta, offline, up t
 - The client's window stays blank on Wine Staging 11.23, with DXVK and with wined3d (`GL_INVALID_FRAMEBUFFER_OPERATION` from `glClear`). With `renderer=no3d` and built-in `d3d11` and `d3d10core` set for `ModdedEvolveLauncher.exe` only, it draws. `install-prefix.sh` sets that; the game still uses DXVK. A client update (0.2.113 to 0.2.120) went through on a prefix set up this way.
 - Stock Wine reports a made-up old graphics card and CryEngine shows "Unsupported video card detected". `install-prefix.sh` sets `VideoPciVendorID` and `VideoPciDeviceID` under `HKCU\Software\Wine\Direct3D` to stop that.
 
+### Native ARM Wine
+
+Rosetta is cut back after macOS 27: from macOS 28 it stays only for ["certain older, unmaintained games"](https://support.apple.com/en-us/102527), and Apple hasn't said whether Wine counts. Native ARM builds of Wine use FEX to translate the game instead. None of them runs Modded Evolve well enough to play yet, and the DLLs in `bin/` don't support them: `drshim.dll` doesn't recognise their `ntdll`, logs `nothing installed` and does nothing.
+
+Tried offline on an M4 Mac mini, macOS 27.3:
+
+| Build | Without the shim | With a test version of the shim |
+|---|---|---|
+| FineWine 3.5.2 (Wine 12.0-rc1), 2026-12-21 | `Runaway thread` after about 55 s | reaches the menu and the Practice Range |
+| GameHub 0.8.613, `wine-proton-arm64_11.0` with FEX-1106, 2026-12-20 | exits after about 50 s | exits at about the same point, before setting any breakpoints; cause not found |
+| the same with Cross86 | the client crashes at start | not tried |
+
+CrossOver's ARM preview hasn't been tried.
+
+On FineWine:
+
+- Debug registers are stored and read back but never fire (FEX has them turned off for ARM64EC, [FEX #6164](https://github.com/FEX-Emu/FEX/issues/6164)). No-execute pages and single-stepping work, so the same emulation does too. `drtest3` passes with the test version.
+- The test version needed two changes. The `ntdll` system call stubs end in `cd 2e c3`, so byte 0x15 is `0xcd` instead of `0xeb`. And the x64 `KiUserExceptionDispatcher` is called like a function: at entry the context is at `rsp+8` and the exception record at `rsp+0xa28`. The second number probably differs between Wine versions, so measure it.
+- Hooks placed on the x64 entry points in `ntdll` were enough, also for calls that go through `kernel32`.
+- Speed: 60 fps in the menu, but mostly 5 to 20 fps in the Practice Range while shaders were compiling, and about 49 standing still afterwards (estimated from the breakpoint count). Too slow to play. One session ran 34 minutes with no error in the shim's log.
+- `FEX_DISKCACHE=1` didn't help start-up: 45 to 46 s without it, 48 to 49 s with a filled cache.
+- The [freeze](#the-freeze-longjmp-on-macos-unblocks-signals-in-every-thread) isn't limited to Rosetta. FineWine's fix was merged after 3.5.2. Range restarts weren't tested here.
+
 ## For anyone digging into this themselves
 
 All of this was worked out with AI assistance. If you try the same, with or without AI, these are the things that cost time here:
