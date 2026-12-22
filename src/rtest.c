@@ -2,7 +2,7 @@
  *
  * Started as an attempt to reproduce a Wine freeze (fd_cache_mutex left locked) seen in
  * Evolve Stage 2 under CrossOver 26.3 on Apple Silicon; see
- * https://github.com/Cyphs/evolve-mac-drshim. It did not reproduce that freeze. It reproduces
+ * https://github.com/Cyphs/EvolveStage2Mac. It did not reproduce that freeze. It reproduces
  * something else: worker threads that take execute faults while another thread suspends them
  * are ended by Wine with "nested exception on signal stack", one by one, until none are left.
  *

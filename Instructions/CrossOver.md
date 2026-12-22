@@ -46,6 +46,6 @@ Graphics backends compared on the base M4 Mac mini, same level, 1920x1200, about
 | D3DMetal | 49 to 58 | 27 to 35 fps | close to DXMT |
 | DXVK | 34 to 44 | 8 to 25 fps | choppy, menus slowed down too |
 
-These were measured with the game capped at 60 fps and vsync on. Uncapped with vsync off it can go much higher, depending on the map and video settings.
+These were measured with the game capped at 60 fps and vsync on. Uncapped with vsync off also works and can go much higher, depending on the map and video settings. Try both and see which you prefer.
 
 The problems this repo deals with happen on every backend.

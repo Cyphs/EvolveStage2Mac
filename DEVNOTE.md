@@ -246,3 +246,10 @@ Four more, as source only: `src/rtest.c`, `src/fztest.c` and `src/mslock.c` (Win
 Verified: signed in online, solo modes, sessions up to 20 minutes, a 10-minute match played to the end, level loads and exits, on a base M4 Mac mini and a base M5 MacBook Pro (16 GB each). 50 to 65 fps at 1080p with DXMT. Updates 0.2.113 through 0.2.117 applied through the client's own updater with the replacement `robocopy`.
 
 Several full online matches with other players were played to the end, and exclusive fullscreen works. A DualSense over Bluetooth worked in one 13-minute range session. In tutorials and solo modes the freeze has not recurred in more than a dozen sessions since the gate was added; before, it appeared in roughly every second or third. It still happens in sessions that use the Practice Range on stock CrossOver; with a patched `ntdll.so` it hasn't so far ([the freeze](#the-freeze-longjmp-on-macos-unblocks-signals-in-every-thread)).
+
+That was all in CrossOver. The other setups, all on the Mac mini:
+
+- MetalSharp Wine 17.0 (x86_64): about an hour and a half in the Practice Range with 66 restarts and no freeze, once both fixes were in. No online play or other maps.
+- GameHub 0.8.613: one match.
+- Sikarugir: the hunter tutorial. No online play.
+- Heroic and Wine set up by hand: up to the main menu.

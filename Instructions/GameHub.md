@@ -2,7 +2,7 @@
 
 Written for GameHub for Mac 0.8.613. GameHub has announced a full rebuild, so these steps may change.
 
-A match was played in GameHub with these files. The steps as written were checked up to the game starting.
+One match was played in GameHub with these files, on a base M4 Mac mini. The steps as written were checked up to the game starting.
 
 1. Put GameHub in **Applications** and open it. Signing in isn't needed.
 2. Download this repo (Code, Download ZIP) and unzip it somewhere it can stay. GameHub runs the files from that folder.
