@@ -2,7 +2,7 @@
 
 ## Game freezes
 
-If the picture stops while the music keeps playing (most often in the Practice Range), that's a bug in Wine on macOS, not in these files. On CrossOver 26.3, the [freeze fix](CrossOver.md#freeze-fix-optional) makes a patched copy of CrossOver that stops it in the sessions tested so far. If you made that copy before v0.6, run `./install-crossover-fix.sh` again for the current build. Other setups need the fix in their own Wine ([details](../DEVNOTE.md#the-wine-freeze)).
+If the picture stops while the music keeps playing (most often in the Practice Range), that's a bug in Wine on macOS, not in these files. On CrossOver 26.3, the [freeze fix](CrossOver.md#freeze-fix-optional) makes a patched copy of CrossOver that stops it in the sessions tested so far. If you made that copy before v0.6, run `./install-crossover-fix.sh` again for the current build. The [MetalSharp Wine](MetalSharp.md) setup includes the fix. Other setups need it in their own Wine ([details](../DEVNOTE.md#the-wine-freeze)).
 
 ## Checking it loaded
 

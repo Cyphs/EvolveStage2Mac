@@ -158,6 +158,16 @@ Tried on 2026-12-20 with client 0.2.113 on macOS 27 under Rosetta, offline, up t
 - The client's window stays blank on Wine Staging 11.23, with DXVK and with wined3d (`GL_INVALID_FRAMEBUFFER_OPERATION` from `glClear`). With `renderer=no3d` and built-in `d3d11` and `d3d10core` set for `ModdedEvolveLauncher.exe` only, it draws. `install-prefix.sh` sets that; the game still uses DXVK. A client update (0.2.113 to 0.2.120) went through on a prefix set up this way.
 - Stock Wine reports a made-up old graphics card and CryEngine shows "Unsupported video card detected". `install-prefix.sh` sets `VideoPciVendorID` and `VideoPciDeviceID` under `HKCU\Software\Wine\Direct3D` to stop that.
 
+### MetalSharp Wine
+
+Tried on 2026-12-22 with MetalSharp Wine 17.0 (Wine 12.0-rc1), the x86_64 app, on the Mac mini.
+
+- As released it has two of the bugs above: `fztest.exe` freezes within 2 seconds, and `rtest.c` changed to use four suspending threads loses 3 to 5 threads per run at `_sigtramp`. The second one also stopped the game once, about 3 minutes into the Practice Range. `mslock.exe` finished (one run).
+- `metalsharp/winefix.dylib` (`src/winefix.c`) fixes both without changing the app. It is loaded with `DYLD_INSERT_LIBRARIES`, points `setjmp` and `longjmp` at `_setjmp` and `_longjmp`, and wraps Wine's fault handlers to retry at `_sigtramp`. With it `fztest.exe` passes and `rtest` lost no threads. In the game the retry hasn't been needed yet, so that half is only proven by the test.
+- The game still needs `drshim.dll`: without it, it closed itself after 30 to 40 seconds with "Runaway thread".
+- The x86_64 app draws Direct3D through OpenGL by default (`GRAPHICS_BACKEND=wine`), at about 39 fps in the range. With `dxmt` (Mullion, a DXMT fork) it was about 59, capped at 60.
+- It gives a game as large as the screen a macOS Space of its own, so the game disappears when you switch apps. `NativeFullscreen=n` for `Evolve.exe` stops that.
+
 ### Native ARM Wine
 
 Rosetta is cut back after macOS 27: from macOS 28 it stays only for ["certain older, unmaintained games"](https://support.apple.com/en-us/102527), and Apple hasn't said whether Wine counts. Native ARM builds of Wine use FEX to translate the game instead. GameHub's gets close with a test version of the shim, offline only so far, but it can still freeze (below). The DLLs in `bin/` don't support ARM Wine: `drshim.dll` doesn't recognise their `ntdll`, logs `nothing installed` and does nothing.
