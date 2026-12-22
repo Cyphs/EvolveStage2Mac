@@ -64,7 +64,7 @@ The workaround here: `drgate.dll`, loaded into the client, hooks `NtSuspendThrea
 
 ### 3. "Install update" loops
 
-`apply-update.cmd` copies the staged update with `robocopy "%ME_SRC%" "%ME_DST%" /E /R:5 /W:1 /NFL /NDL /NJH /NJS`. CrossOver's `robocopy.exe` is a Wine stub that copies nothing. The client restarts on the old version, logs `SELF_UPDATE_APPLY_FAILED code=16`, and offers the update again; with `required=True` the player cannot get past it.
+`apply-update.cmd` copies the staged update with `robocopy "%ME_SRC%" "%ME_DST%" /E /R:5 /W:1 /NFL /NDL /NJH /NJS`. In Wine `robocopy.exe` is a stub that copies nothing and returns 16, still so in Wine's current source on 2026-12-22 ([bug 43653](https://bugs.winehq.org/show_bug.cgi?id=43653)). `xcopy` and `copy` work. The client restarts on the old version, logs `SELF_UPDATE_APPLY_FAILED code=16`, and offers the update again; with `required=True` the player cannot get past it.
 
 A fallback to `xcopy /E /Y` or a copy done by the client itself when `robocopy` fails would fix it for every Wine user. The workaround here is a small real `robocopy.exe` placed in the bottle (`src/robocopy.c`).
 

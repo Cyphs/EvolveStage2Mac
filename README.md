@@ -5,7 +5,7 @@ Keeps **Modded Evolve (Stage 2)** running on **Apple Silicon Macs**, under Cross
 TLDR:
 
 - The game closes itself while starting up because it needs hardware breakpoints, which don't work under Rosetta. A small DLL loaded with the game does their job instead.
-- **Install update** loops because Wine's `robocopy` doesn't copy anything. This adds one that does.
+- **Install update** loops because the client's updater uses `robocopy`, a Windows copy tool that's only a placeholder in Wine. This adds one that works.
 - Most freezes (the picture stops, the music keeps playing) come from a bug in Wine on macOS. The freeze fix corrects it: optional for CrossOver, included with MetalSharp Wine.
 
 Unofficial and AI-assisted. I'm not on the Modded Evolve team. Nothing in the game or the mod is modified, patched or decrypted. Use at your own risk.
