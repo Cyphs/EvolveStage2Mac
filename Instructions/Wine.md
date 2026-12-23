@@ -31,8 +31,10 @@ Install, close the client if it opens, then from this repo's folder:
 The first line waits until the first Wine has fully closed. Start the client with this every time:
 
 ```
-"$WINE" cmd /c 'C:\drshim\PlayEvolve.bat'
+DYLD_INSERT_LIBRARIES="$WINEPREFIX/drive_c/drshim/winefix.dylib" "$WINE" cmd /c 'C:\drshim\PlayEvolve.bat'
 ```
+
+`DYLD_INSERT_LIBRARIES` loads the freeze fix ([Troubleshooting](Troubleshooting.md#game-freezes)) into Wine, which then prints `winefix: loaded` lines in Terminal. On Wine Staging 11.23 the freeze test fails within 2 seconds without it and passes with it. The game hasn't been played with it on this Wine.
 
 ## With one Wine build
 
@@ -42,5 +44,5 @@ The first line waits until the first Wine has fully closed. Start the client wit
 export WINEPREFIX="$HOME/evolve-prefix"
 WINE="/path/to/Wine Staging.app/Contents/Resources/wine/bin/wine"
 ./install/install-prefix.sh "$WINEPREFIX" "$WINE" "/path/to/dxvk/x64" "/path/to/Modded Evolve setup file.exe"
-"$WINE" cmd /c 'C:\drshim\PlayEvolve.bat'
+DYLD_INSERT_LIBRARIES="$WINEPREFIX/drive_c/drshim/winefix.dylib" "$WINE" cmd /c 'C:\drshim\PlayEvolve.bat'
 ```

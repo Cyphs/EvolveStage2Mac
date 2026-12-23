@@ -2,7 +2,7 @@
 
 ## Game freezes
 
-If the picture stops while the music keeps playing (most often in the Practice Range), that's a bug in Wine on macOS, not in these files. On CrossOver 26.3, the [freeze fix](CrossOver.md#freeze-fix-optional) makes a patched copy of CrossOver that stops it in the sessions tested so far. If you made that copy before v0.6, run `./install/install-crossover-fix.sh` again for the current build. The [MetalSharp Wine](MetalSharp.md) setup includes the fix. Other setups need it in their own Wine ([details](../DEVNOTE.md#the-wine-freeze)).
+If the picture stops while the music keeps playing (most often in the Practice Range), that's a bug in Wine on macOS, not in these files. On CrossOver 26.3, the [freeze fix](CrossOver.md#freeze-fix-optional) makes a patched copy of CrossOver that stops it in the sessions tested so far. If you made that copy before v0.6, run `./install/install-crossover-fix.sh` again for the current build. The [MetalSharp Wine](MetalSharp.md) setup includes the fix, and [Heroic](Heroic.md#freeze-fix-optional) and [Wine set up by hand](Wine.md) can load it. The game runs on Sikarugir and GameHub without it; the fix just isn't included for them yet ([details](../DEVNOTE.md#the-wine-freeze)).
 
 ## Checking it loaded
 
@@ -11,7 +11,7 @@ Log files appear in `C:\drshim`:
 - `drwatch.log` gets `ModdedEvolveLauncher.exe pid=... inject=ok` when the client starts and `Evolve.exe pid=... inject=ok` when the game starts. No new line, or `inject=FAILED`, means it didn't load.
 - `drshim.log` gets a `stats` line every 10 seconds with `hits` counting up once the menu is reached. It starts fresh each time the game starts; the run before is kept as `drshim.prev.log`.
 
-On MetalSharp Wine, `play.log` in the `modded-evolve` folder gets `winefix: loaded` lines when the freeze fix is in.
+On MetalSharp Wine, `play.log` in the `modded-evolve` folder gets `winefix: loaded` lines when the freeze fix is in. Wine started from Terminal prints them there.
 
 If something goes wrong, those two files and `drgate.log` are what to attach to a report.
 

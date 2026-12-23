@@ -34,4 +34,10 @@ Checked up to the game's main menu. A match and online play have not been run th
 
 If Play does nothing the first time, quit Heroic and open it again. That goes for both ways.
 
+## Freeze fix (optional)
+
+Heroic's Wine Staging fails the freeze test, so expect the freeze described in [Troubleshooting](Troubleshooting.md#game-freezes). `install-prefix.sh` puts the fix in the prefix and prints its path. To load it, open the game's settings and add an environment variable named `DYLD_INSERT_LIBRARIES` with that path as its value.
+
+Not tried in Heroic itself yet. Started from Terminal, the same Wine Staging build loads it and passes the freeze test.
+
 Heroic can also use a CrossOver you have installed (it shows up in the Wine version list). In that case follow [CrossOver](CrossOver.md) instead.

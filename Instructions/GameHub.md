@@ -15,3 +15,5 @@ One match was played in GameHub with these files, on a base M4 Mac mini. The ste
 The log files from [Troubleshooting](Troubleshooting.md) appear in the `bin` folder instead of `C:\drshim`.
 
 Leave **Compat**, **Compatibility layer** on `wine-proton_11.0`. The game closes during startup on the arm64 one.
+
+The game runs here as described. Only the optional freeze fix isn't included for GameHub yet, so it can still freeze ([Troubleshooting](Troubleshooting.md#game-freezes)).

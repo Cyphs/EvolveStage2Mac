@@ -11,6 +11,7 @@
 #   - reports an ordinary graphics card to the game, so stock Wine does not make it show
 #     "Unsupported video card detected" at every start
 #   - makes the client (not the game) draw without 3D and without DXVK; its window stays blank on stock Wine otherwise
+#   - puts metalsharp/winefix.dylib in C:\drshim (the freeze fix, source: src/winefix.c) and says whether this Wine can load it
 #   - with a DXVK folder given: copies its d3d11.dll and d3d10core.dll into the prefix and tells the prefix to use them
 # The settings need wine: the one given, else one found in PATH or in Heroic's tools.
 set -e
@@ -70,6 +71,9 @@ if [ -f "$SYS/robocopy.exe" ] && ! cmp -s "$SYS/robocopy.exe" "$HERE/bin/robocop
   cp "$SYS/robocopy.exe" "$C/drshim/robocopy.wine-stub.exe"
 fi
 cp "$HERE/bin/robocopy.exe" "$SYS/robocopy.exe"
+# A new file, so a copy that is loaded somewhere is never changed underneath it.
+cp "$HERE/metalsharp/winefix.dylib" "$C/drshim/winefix.dylib.new"
+mv -f "$C/drshim/winefix.dylib.new" "$C/drshim/winefix.dylib"
 echo "Installed into $C/drshim"
 if [ -n "$DXVK" ]; then
   [ -f "$DXVK/d3d11.dll" ] || { echo "No d3d11.dll in $DXVK (give the x64 folder of DXVK)"; exit 1; }
@@ -91,5 +95,14 @@ if [ -n "$WINE" ] && [ -x "$WINE" ] && reg 'HKCU\Software\Wine\DllOverrides' /v 
   echo "Settings written using $WINE"
 else
   echo "Could not write the settings. Give the path to your wine as well and run this again."
+fi
+# The fix prints a line when it loads. A Wine that ignores DYLD_INSERT_LIBRARIES, or is not x86_64, prints none.
+FIX="$(cd "$C/drshim" && pwd)/winefix.dylib"
+if [ -n "$WINE" ] && [ -x "$WINE" ]; then
+  if DYLD_INSERT_LIBRARIES="$FIX" "$WINE" --version 2>&1 | grep -q 'winefix: loaded'; then
+    echo "This Wine can load the optional freeze fix: $FIX"
+  else
+    echo "Everything is installed. This Wine can't load the optional freeze fix."
+  fi
 fi
 echo "Next: start the client with C:\\drshim\\PlayEvolve.bat every time."

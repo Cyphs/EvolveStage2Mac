@@ -6,7 +6,7 @@ TLDR:
 
 - The game closes itself while starting up because it needs hardware breakpoints, which don't work under Rosetta. A small DLL loaded with the game does their job instead.
 - **Install update** loops because the client's updater uses `robocopy`, a Windows copy tool that's only a placeholder in Wine. This adds one that works.
-- Most freezes (the picture stops, the music keeps playing) come from a bug in Wine on macOS. The freeze fix corrects it: optional for CrossOver, included with MetalSharp Wine.
+- Most freezes (the picture stops, the music keeps playing) come from a bug in Wine on macOS. The freeze fix corrects it: included with MetalSharp Wine, optional for CrossOver, Heroic and Wine set up by hand.
 
 Unofficial and AI-assisted. I'm not on the Modded Evolve team. Nothing in the game or the mod is modified, patched or decrypted. Use at your own risk.
 
@@ -27,7 +27,7 @@ Freezes, checking it loaded, PlayStation controllers, the Test Environment clien
 
 ## Limits
 
-- You may still get freezes or crashes, mostly in the Practice Range so far. Setups other than CrossOver 26.3 and MetalSharp Wine need the freeze fix in their own Wine ([details](DEVNOTE.md#the-wine-freeze)).
+- You may still get freezes or crashes, mostly in the Practice Range so far. The optional freeze fix isn't included for Sikarugir or GameHub yet ([details](DEVNOTE.md#the-wine-freeze)). Everything else works there.
 - This depends on Rosetta 2, which Apple is cutting back after macOS 27. Native ARM versions of Wine aren't supported yet ([what was tried](DEVNOTE.md#native-arm-wine)).
 
 ## Tested

@@ -170,6 +170,7 @@ Tried on 2026-12-22 with MetalSharp Wine 17.0 (Wine 12.0-rc1), the x86_64 app, o
 
 - As released it has two of the bugs above: `fztest.exe` freezes within 2 seconds, and `rtest.c` changed to use four suspending threads loses 3 to 5 threads per run at `_sigtramp`. The second one also stopped the game once, about 3 minutes into the Practice Range. `mslock.exe` finished (one run).
 - `metalsharp/winefix.dylib` (`src/winefix.c`) fixes both without changing the app. It is loaded with `DYLD_INSERT_LIBRARIES`, points `setjmp` and `longjmp` at `_setjmp` and `_longjmp`, and wraps Wine's fault handlers to retry at `_sigtramp`. With it `fztest.exe` passes and `rtest` lost no threads. In the game the retry hasn't been needed yet, so that half is only proven by the test.
+- The same file loads into the Gcenx build of Wine Staging 11.23 (also Heroic's Wine-Staging), which is signed without the hardened runtime. `install-prefix.sh` copies it into the prefix and reports whether the Wine it was given loads it. Only the tests were run there (`fztest`, `drtest2`, `drtest3`), not the game.
 - The game still needs `drshim.dll`: without it, it closed itself after 30 to 40 seconds with "Runaway thread".
 - The x86_64 app draws Direct3D through OpenGL by default (`GRAPHICS_BACKEND=wine`), at about 39 fps in the range. With `dxmt` (Mullion, a DXMT fork) it was about 59, capped at 60.
 - It gives a game as large as the screen a macOS Space of its own, so the game disappears when you switch apps. `NativeFullscreen=n` for `Evolve.exe` stops that.
@@ -215,6 +216,8 @@ The freeze can be tested without the game. This follows the description in [Fine
 | CrossOver 26.3 with the `ntdll.so` from this repo | no thread stuck in 18 s |
 | GameHub 0.8.613, `wine-proton-arm64_11.0` with FEX-1106 | all four stuck after 2 s |
 | FineWine 3.5.2 | all four stuck after 2 s |
+| Wine Staging 11.23 (Gcenx build) | all four stuck after 2 s, or the test ended without a result (3 runs) |
+| Wine Staging 11.23 with `winefix.dylib` loaded | no thread stuck in 20 s (2 runs) |
 
 With good buffers nothing gets stuck on any of them. A harsher version, which also reads the suspended threads' registers, can hang on a build that has only the freeze fix. That's a separate bug, [in MSync](#a-deadlock-in-msync). The test is `src/fztest.c`.
 
