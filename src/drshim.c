@@ -1,4 +1,4 @@
-// drshim v11: x86 hardware execute breakpoints for programs running under Wine on Rosetta 2 (CrossOver on
+// drshim v12: x86 hardware execute breakpoints for programs running under Wine on Rosetta 2 (CrossOver on
 // Apple Silicon), where debug registers do not exist. Loaded into the game process. No code bytes are modified.
 //
 // Debug registers: NtSetContextThread / NtGetContextThread / NtContinue are hooked and keep a per-thread shadow of
@@ -86,8 +86,14 @@ static void sync_pages(void) { xl_flush();
     for (int i = 0; i < npg; i++) { if (page_wanted(pgs[i].pg)) pg_close(&pgs[i]); else pg_open(&pgs[i]); }
 }
 static DWORD tid_of(HANDLE h) { if (h == (HANDLE)-2) return GetCurrentThreadId(); return GetThreadId(h); }
+/* the same for a handle that was opened without the right to query the thread; 0 if it still cannot be named */
+static DWORD tid_dup(HANDLE h) { DWORD t = tid_of(h); HANDLE d;
+    if (!t && DuplicateHandle(GetCurrentProcess(), h, GetCurrentProcess(), &d, THREAD_QUERY_LIMITED_INFORMATION, FALSE, 0)) { t = GetThreadId(d); CloseHandle(d); }
+    return t; }
+static volatile LONG nnotid;
 static void store(DWORD tid, const CONTEXT *c, const char *via) {
     if ((c->ContextFlags & CTX_DR) != CTX_DR) return;
+    if (!tid) { if (InterlockedIncrement(&nnotid) <= 5) L("%s: the thread behind this handle cannot be named, its debug registers are not recorded", via); return; }
     int got = 0; for (int i = 0; i < 200 && !(got = TryAcquireSRWLockExclusive(&lk)); i++) Sleep(1);
     TS *s = get(tid, got && c->Dr7 != 0); int ch = 0;
     if (s) { ch = s->dr[0] != c->Dr0 || s->dr[1] != c->Dr1 || s->dr[2] != c->Dr2 || s->dr[3] != c->Dr3 || s->dr7 != c->Dr7;
@@ -143,8 +149,8 @@ static NTSTATUS oCont(CONTEXT *c, BOOLEAN alert) { if (dr_strip) c->ContextFlags
 static NTSTATUS gSet(HANDLE h, const CONTEXT *c) { int g = gate_enter(tid_res(h)); CONTEXT *w = (CONTEXT*)c; DWORD dr = dr_strip ? w->ContextFlags & DR_BIT : 0;
     w->ContextFlags &= ~dr; NTSTATUS r = oSet(h, c); w->ContextFlags |= dr; if (g) gate_leave(); return r; }
 static NTSTATUS gGet(HANDLE h, CONTEXT *c) { int g = gate_enter(tid_res(h)); NTSTATUS r = oGet(h, c); if (g) gate_leave(); return r; }
-static NTSTATUS NTAPI hSet(HANDLE h, const CONTEXT *c) { DWORD tid = tid_of(h); store(tid, c, "SetContext");
-    TS *s = get(tid, 0);
+static NTSTATUS NTAPI hSet(HANDLE h, const CONTEXT *c) { DWORD tid = tid_dup(h); store(tid, c, "SetContext");
+    TS *s = tid ? get(tid, 0) : NULL;
     if (s && (c->ContextFlags & CONTEXT_CONTROL) == CONTEXT_CONTROL && !(c->ContextFlags & 0x40) && fk_fake[s - tab] && c->Rip == fk_fake[s - tab]) {
         CONTEXT k; k.ContextFlags = CONTEXT_CONTROL;
         if (gGet(h, &k) >= 0 && k.Rip == fk_true[s - tab]) { CONTEXT m = *c; m.Rip = fk_true[s - tab]; InterlockedIncrement(&nunmask); return gSet(h, &m); } }
@@ -173,8 +179,10 @@ static NTSTATUS NTAPI hCont(CONTEXT *c, BOOLEAN alert) {
  *   - ordinary instructions are copied byte for byte (rip-relative operands are re-based)
  *   - direct jmp/jcc/call leave through an 8-byte "slot" that holds either the original target (which faults
  *     back into the shim if it is on a breakpoint page) or, once known, the copied block for that target
- *   - call pushes the ORIGINAL return address; ret and indirect jumps run unchanged, so every address the
- *     program can observe (stack, exception records) is an original one
+ *   - call pushes a landing pad in the copy as the return address, so the callee comes back without a fault
+ *     (with DRSHIM_NOCACHERET: the original return address). ret and indirect jumps run unchanged. Exception
+ *     records and stack walks get the original addresses back; code that reads its own return address from
+ *     the stack sees the pad
  *   - a block never runs through a breakpoint address: it ends there and the slot stays unchained, so the
  *     arrival faults and is delivered as a debug-register hit
  * The original code bytes are only ever read. Anything the decoder is not sure about is left to the
@@ -606,7 +614,7 @@ static DWORD WINAPI report(LPVOID x) { (void)x;
 BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) { (void)r;
     if (why == DLL_PROCESS_ATTACH) { DisableThreadLibraryCalls(h); static int once; if (once++) return TRUE;
         { char lp[MAX_PATH]; DWORD n = GetModuleFileNameA(h, lp, sizeof lp - 8); char *dot = n ? strrchr(lp, '.') : NULL; if (dot) { strcpy(dot, ".log"); char pv[MAX_PATH + 8]; memcpy(pv, lp, dot - lp); strcpy(pv + (dot - lp), ".prev.log"); MoveFileExA(lp, pv, MOVEFILE_REPLACE_EXISTING); lg = fopen(lp, "w"); } } /* log sits next to the DLL */ char exe[MAX_PATH]; GetModuleFileNameA(NULL, exe, sizeof exe);
-        L("drshim v11 attached to %s pid=%lu", exe, GetCurrentProcessId()); sg_init();
+        { const char *nm = strrchr(exe, '\\'); L("drshim v12 attached to %s pid=%lu", nm ? nm + 1 : exe, GetCurrentProcessId()); } sg_init();   /* name only: the folder can hold a user name, and people share this log */
         tramp = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
         if (!tramp || !hookable("NtContinue") || !hookable("NtSetContextThread") || !hookable("NtGetContextThread") || !hookable("KiUserExceptionDispatcher")) {
             L("ntdll is not in the form this was written for: nothing installed, the program runs as if drshim were not loaded"); return TRUE; }

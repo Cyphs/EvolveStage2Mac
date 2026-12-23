@@ -57,6 +57,7 @@ Your `GameStallRecorder` suspends the game's main thread from the client process
 - Reproduced on demand: suspending the main thread about 150 times a second from another process kills it after roughly 250 to 1,200 suspends. `src/tstress.c` does this.
 - In a normal session the recorder suspended the main thread 176 times in under seven minutes, in bursts of up to 65 a minute around level loads, level exits and focus changes. The suspend counts in Wine's server log match the `DIAG_STALL` counts minute for minute.
 - `MODDED_EVOLVE_OVERLAY=0` does not stop the recorder.
+- From reading the shim's code, not seen in a log: a `DIAG_STALL` sample can show an address outside `Evolve.exe`. The main thread may be running the shim's copy of the game's code at that moment.
 
 This only exists because of the emulation in part 1, so it is not your bug. Two ways it could go away on your side: skip the stall recorder's thread sampling when the game runs under Wine on macOS (your `diagnostics-switches.json` looks like the place), or fix part 1 so there are no faults to collide with.
 
@@ -94,13 +95,14 @@ Test builds of CrossOver 26.3's own Wine (its published source plus logging), ru
 
 Why the block doesn't hold:
 
-- On macOS, `longjmp()` restores the signal mask with `sigprocmask()`, and the macOS kernel applies that to every thread in the process, not just the caller.
+- On macOS, `longjmp()` restores the signal mask with `sigprocmask()` ([libplatform `setjmp.s`](https://github.com/apple-oss-distributions/libplatform/blob/libplatform-375.120.2/src/setjmp/x86_64/setjmp.s#L106-L114)), and the macOS kernel applies that to every thread in the process, not just the caller ([xnu `set_procsigmask`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/bsd/kern/kern_sig.c#L603-L616)).
 - Wine uses `longjmp()` to recover when a system call it makes touches a bad address inside a guarded copy. Each time, every thread's mask is reset to the caller's, which normally has SIGUSR1 unblocked, including threads in the middle of a server call.
 - Something in the game process goes through that path a lot: in one traced range session, 191,633 times in about 105 seconds, almost all from one thread. I don't know which code does it; it could be the game, the mod's hook DLL in the game, or my DLLs.
 - A small test program ([`src/sigmask.c`](src/sigmask.c), native macOS) confirms the mechanism on macOS 27.3, under Rosetta and natively: when another thread calls `longjmp()` or `sigprocmask()`, a thread that has SIGUSR1 blocked receives it anyway. With `_longjmp()`, which leaves the mask alone, it doesn't.
+- Others have met it: OpenJDK uses `_setjmp` and `_longjmp` on macOS for this reason ([imageioJPEG.c](https://github.com/openjdk/jdk/blob/master/src/java.desktop/share/native/libjavajpeg/imageioJPEG.c)), and Gnulib's developers describe the same kernel behaviour ([bug-gnulib, April 2026](https://go.mail-archive.com/bug-gnulib@gnu.org/msg52268.html)).
 - So it's not Rosetta and not specific to this game. The freeze also happens under Sikarugir, and a Unity game under Sikarugir shows what looks like the same stuck chain ([Sikarugir #274](https://github.com/Sikarugir-App/Sikarugir/issues/274)).
 
-It isn't only CrossOver: upstream Wine has the same `setjmp`-based `__TRY` (`include/wine/unixlib.h`) and the same `longjmp` in `handle_syscall_fault`.
+It isn't only CrossOver: upstream Wine has the same `setjmp`-based `__TRY` (`include/wine/unixlib.h`) and the same `longjmp` in `handle_syscall_fault`, still so on 2026-12-22.
 
 To reproduce it in the game: CrossOver 26.3 with MSync on, Modded Evolve with this repo's files, then restart the Practice Range level over and over, with Esc and alt-tab mixed in. It usually freezes within 2 to 6 restarts. `sample` the `wine` process within seconds of the freeze. `WINEDEBUG=+seh` (in CrossOver, `CX_DEBUGMSG=+seh`) shows the trigger as `handle_syscall_fault ... returning to handler` lines.
 
@@ -122,11 +124,13 @@ This replaces some earlier ideas. Rosetta isn't the cause, as I first guessed. M
 
 For players on CrossOver 26.3.0.39832, `install-crossover-fix.sh` makes a copy of CrossOver with an `ntdll.so` built from these patches plus FineWine's `_sigtramp` retry and the MSync fix, both below ([wine/README.md](wine/README.md) has the source and build).
 
-MacGameFix reproduced the cause but doesn't patch CrossOver 26.3 or `ntdll.so` in bottles ([MacGameFix #430](https://github.com/MathiasKowoll/MacGameFix/issues/430)). FineWine added the `_longjmp` change ([FineWine #208](https://github.com/stoicswe/FineWine/pull/208)). CodeWeavers has the report.
+MacGameFix reproduced the cause but doesn't patch CrossOver 26.3 or `ntdll.so` in bottles ([MacGameFix #430](https://github.com/MathiasKowoll/MacGameFix/issues/430)). FineWine added the `_longjmp` change ([FineWine #208](https://github.com/stoicswe/FineWine/pull/208)) and ships it from [3.5.3](https://github.com/stoicswe/FineWine/releases/tag/3.5.3), which hasn't been tried here. CodeWeavers filed it as a bug with their developers on 2026-12-22.
 
 ### Threads die at _sigtramp while being suspended
 
 A test program on unmodified CrossOver 26.3, with no game and no DLLs, makes threads die when they take execute faults while being suspended (`src/rtest.c`: 16 threads take execute faults that a vectored handler returns from, while another thread suspends them and reads their context). Wine prints `nested exception on signal stack` at `_sigtramp`. Those faults arrive while Wine is delivering the suspend signal (SIGBUS, trap 14). This one has only been seen under Rosetta. Retrying any fault at `_sigtramp` stops it. FineWine's first retry (0014) only covered invalid-instruction faults; its updated one covers any fault ([FineWine #206](https://github.com/stoicswe/FineWine/pull/206)), and that's the one in the build here (`patches/0006`; `0004` was this repo's earlier version). It's likely what killed the game's main thread in [part 2](#2-the-main-thread-dies-when-the-client-suspends-it) before `drgate` routed suspends to safe points.
+
+MacGameFix's notes give the mechanism ([engine/README.md](https://github.com/MathiasKowoll/MacGameFix/blob/main/engine/README.md)): under Rosetta the fault's signal is delivered on top of the suspend signal's frame, with `_sigtramp`'s entry as its context. Their patches also cover SIGTRAP and SIGFPE arriving that way. The retry here covers SIGSEGV, SIGBUS and SIGILL.
 
 ### A deadlock in MSync
 
@@ -145,6 +149,8 @@ I haven't seen it freeze Evolve: none of the saved samples of a frozen game show
 ### Debug registers under Rosetta
 
 The game relies on four hardware execute breakpoints ([part 1](#1-the-game-closes-itself-during-startup)). Under Rosetta, CrossOver's Wine logs `Setting debug registers is not supported under Rosetta, faking success`: the registers read back as 0 and never fire. Wine on Rosetta does enforce no-execute on `PAGE_READONLY` pages, which is what `drshim.dll` builds its emulation on. Stock Wine and Wine Staging refuse the context instead (next part).
+
+Two Wine builds emulate these breakpoints inside `ntdll.so`: MacGameFix's engine (patch 0017) and MetalSharp's x86_64 Wine (patch 0102). Both run the rest of a breakpoint's page one instruction at a time. Evolve still closed itself with each, and I haven't found out why.
 
 ### Other Wine builds
 
@@ -189,7 +195,7 @@ On FineWine:
 - Hooks placed on the x64 entry points in `ntdll` were enough, also for calls that go through `kernel32`.
 - Speed: 60 fps in the menu, but mostly 5 to 20 fps in the Practice Range while shaders were compiling, and about 49 standing still afterwards (estimated from the breakpoint count). Too slow to play. One session ran 34 minutes with no error in the shim's log.
 - `FEX_DISKCACHE=1` didn't help start-up: 45 to 46 s without it, 48 to 49 s with a filled cache.
-- The [freeze](#the-freeze-longjmp-on-macos-unblocks-signals-in-every-thread) isn't limited to Rosetta. FineWine's fix was merged after 3.5.2, and 3.5.2 freezes within 2 seconds in a test without the game (below).
+- The [freeze](#the-freeze-longjmp-on-macos-unblocks-signals-in-every-thread) isn't limited to Rosetta. FineWine 3.5.2 freezes within 2 seconds in a test without the game (below). Its fix is in 3.5.3, which hasn't been tried here.
 
 On GameHub's ARM Wine with FEX, the test version needed more:
 

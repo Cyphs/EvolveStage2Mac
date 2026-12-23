@@ -17,7 +17,14 @@ WINE="$APP/Contents/SharedSupport/CrossOver/bin/wine"
 C="$BOTTLES/$BOTTLE/drive_c"
 [ -x "$WINE" ] || { echo "CrossOver not found at $APP (set CROSSOVER_APP)"; exit 1; }
 [ -d "$C" ] || { echo "Bottle not found: $BOTTLES/$BOTTLE (set CX_BOTTLE_PATH)"; exit 1; }
-if pgrep -f 'ModdedEvolveLauncher\.exe|Evolve\.exe|drwatch\.exe' >/dev/null 2>&1; then echo "Modded Evolve is running. Close the game and the client first, then run this again."; exit 1; fi
+# A Wine process that runs the client, the game or a watcher. Other programs that only mention those names don't count.
+evolve_running() {
+  for p in $(pgrep -f 'ModdedEvolveLauncher\.exe|Evolve\.exe|drwatch\.exe' 2>/dev/null); do
+    ps -p "$p" -o comm= 2>/dev/null | grep -qiE 'wine|\.exe' && return 0
+  done
+  return 1
+}
+if evolve_running; then echo "Modded Evolve is running. Close the game and the client first, then run this again."; exit 1; fi
 mkdir -p "$C/drshim"
 cp "$HERE"/bin/* "$C/drshim/"
 SYS="$C/windows/system32"

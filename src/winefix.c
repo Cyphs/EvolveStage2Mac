@@ -27,6 +27,7 @@
 #include <stdint.h>
 #include <sys/syscall.h>
 #include <sys/ucontext.h>
+#include <unistd.h>
 
 typedef void (*handler_t)( int, siginfo_t *, void * );
 
@@ -107,6 +108,7 @@ static int fix_sigaction( int sig, const struct sigaction *act, struct sigaction
 __attribute__((constructor)) static void init( void )
 {
     sigtramp = (uintptr_t)dlsym( RTLD_DEFAULT, "_sigtramp" );
+    say( "winefix: loaded, pid ", getpid() );  /* one line per Wine process, so a log shows the fix is there */
 }
 
 /* dyld ignores a replacement that is not in this file, so these pass straight on to the versions that leave the mask

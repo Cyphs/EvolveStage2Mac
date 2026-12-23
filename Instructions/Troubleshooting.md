@@ -11,6 +11,8 @@ Log files appear in `C:\drshim`:
 - `drwatch.log` gets `ModdedEvolveLauncher.exe pid=... inject=ok` when the client starts and `Evolve.exe pid=... inject=ok` when the game starts. No new line, or `inject=FAILED`, means it didn't load.
 - `drshim.log` gets a `stats` line every 10 seconds with `hits` counting up once the menu is reached. It starts fresh each time the game starts; the run before is kept as `drshim.prev.log`.
 
+On MetalSharp Wine, `play.log` in the `modded-evolve` folder gets `winefix: loaded` lines when the freeze fix is in.
+
 If something goes wrong, those two files and `drgate.log` are what to attach to a report.
 
 ## PlayStation controllers

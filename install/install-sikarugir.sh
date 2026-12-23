@@ -21,7 +21,14 @@ C="$APP/Contents/SharedSupport/prefix/drive_c"
 LAUNCH="$APP/Contents/MacOS/wineskinlauncher"
 [ -d "$C" ] && [ -x "$LAUNCH" ] || { echo "Not a Sikarugir wrapper: $APP"; exit 1; }
 U="$C/users/Sikarugir"
-if pgrep -f 'ModdedEvolveLauncher\.exe|Evolve\.exe|drwatch\.exe' >/dev/null 2>&1; then echo "Modded Evolve is running. Close the game and the client first, then run this again."; exit 1; fi
+# A Wine process that runs the client, the game or a watcher. Other programs that only mention those names don't count.
+evolve_running() {
+  for p in $(pgrep -f 'ModdedEvolveLauncher\.exe|Evolve\.exe|drwatch\.exe' 2>/dev/null); do
+    ps -p "$p" -o comm= 2>/dev/null | grep -qiE 'wine|\.exe' && return 0
+  done
+  return 1
+}
+if evolve_running; then echo "Modded Evolve is running. Close the game and the client first, then run this again."; exit 1; fi
 
 BOTTLE=""
 if [ "$2" = "--from-crossover" ]; then
