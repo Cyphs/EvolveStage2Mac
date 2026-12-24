@@ -6,9 +6,9 @@ If the picture stops while the music keeps playing (most often in the Practice R
 
 ## Game closes after turning on FSR
 
-Client 0.2.124 added DLSS, FSR and frame generation. In CrossOver with DXMT, turning on FSR closes the game. The other two haven't been tried, so leave all three off.
+Client 0.2.124 added DLSS, FSR and frame generation. In CrossOver with DXMT, turning on FSR closed the game. The current `drshim.dll` stops that: download this repo again and repeat the install step for your setup. FSR still doesn't work, it just does nothing. DLSS and frame generation haven't been tried, so leave all three off.
 
-The game remembers the choice, but it still gets to the main menu. From there, go to the options, then the graphics settings, turn the upscaler off and apply, before loading a level. [What goes wrong](../DEVNOTE.md#fsr-closes-the-game).
+Without the new file, the game remembers the choice but still gets to the main menu. From there, go to the options, then the graphics settings, turn the upscaler off and apply, before loading a level. [What goes wrong](../DEVNOTE.md#fsr-closes-the-game).
 
 ## Checking it loaded
 

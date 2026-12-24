@@ -6,7 +6,7 @@ What goes wrong with Modded Evolve Stage 2 under Wine on Apple Silicon Macs, wha
 - [For Wine and wrapper developers](#for-wine-and-wrapper-developers): two bugs in Wine on macOS, with patches, and how other Wine builds behave.
 - [For anyone digging into this themselves](#for-anyone-digging-into-this-themselves): how it was tested, and what to watch out for.
 
-Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 to 27.3, M4 and M5, client 0.2.113 to 0.2.120, Patch-1.3-Hotfix-11 to Hotfix-16.
+Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 to 27.3, M4 and M5, client 0.2.113 to 0.2.124, Patch-1.3-Hotfix-11 to Hotfix-17.
 
 ## For the Modded Evolve developers
 
@@ -75,9 +75,11 @@ Client 0.2.124 (2026-12-24) added DLSS, FSR and frame generation. With CrossOver
 
 - `s2txaa_open` in `s2upscale.dll` calls `CreateDeviceContextState`, then `SwapDeviceContextState`. In CrossOver's DXMT the first succeeds and the second isn't implemented and ends the process: `d3d11_context_impl.cpp:SwapDeviceContextState is not implemented.` A small program that calls `s2txaa_open` with a stand-in for TXAA exits with code 3 the same way.
 - On D3DMetal `CreateDeviceContextState` returns `E_NOTIMPL`, so `s2txaa_open` returns -102 and nothing crashes. This was only tried in the small program, not in the game.
-- Making DXMT's `CreateDeviceContextState` return `E_NOTIMPL` as well gives the same -102 and no crash. The shim could do that, but doesn't yet.
-- That would only stop the crash. The FSR code also uses a Direct3D 12 device and fences that look shared with Direct3D 11. In the same test bottles, `D3D12CreateDevice` failed on DXMT's adapter (`E_NOINTERFACE`), and D3DMetal can't share a Direct3D 11 fence (`E_NOTIMPL`).
-- DXMT 0.81 implements `SwapDeviceContextState`; 0.80 doesn't. With 0.81 in a copy of CrossOver 26.3, FSR could be turned on in the main menu without the game closing, and the Practice Range loaded after that (one run). FSR hasn't been seen drawing there: it needs Anti-Aliasing set to TXAA, which it wasn't, and `D3D12CreateDevice` still fails the same way on 0.81. CrossOver's DXVK passes the small program too, but the game hasn't been run on it since FSR was added. This repo doesn't supply a newer DXMT, since it would only stop the crash.
+- The workaround here: since v13, `drshim.dll` makes DXMT's `CreateDeviceContextState` return `E_NOTIMPL` too, by replacing its entry in DXMT's device table in memory. It does this when `s2upscale.dll` loads, which in the one run checked was when FSR was turned on, and only if DXMT lacks the second call. `DRSHIM_NOFSRGUARD=1` turns it off.
+- In the game, FSR was turned on in the main menu in two sessions without a crash. In the second, the Practice Range ran for about two minutes with it left on, with two restarts. The client logged `TXAA not opened: ... (no context state); DLSS and FSR cannot run on this PC`.
+- In the small program, the current build stopped the crash on CrossOver's DXMT every time, also with other threads loading DLLs, and with `drshim.dll` loaded after `s2upscale.dll`. It left D3DMetal, CrossOver's DXVK and DXMT 0.81 alone. On MetalSharp Wine the program hung with and without the shim, and on GameHub's Wine it didn't start, so those two are untested. Their DXMT files do contain the call, so the shim should leave them alone. Sikarugir wasn't checked.
+- This only stops the crash. The FSR code also uses a Direct3D 12 device and fences that look shared with Direct3D 11. In the same test bottles, `D3D12CreateDevice` failed on DXMT's adapter (`E_NOINTERFACE`), and D3DMetal can't share a Direct3D 11 fence (`E_NOTIMPL`).
+- DXMT 0.81 implements `SwapDeviceContextState`. With 0.81 in a copy of CrossOver 26.3, FSR could be turned on in the main menu without the game closing, and the Practice Range loaded after that (one run). FSR hasn't been seen drawing there: it needs Anti-Aliasing set to TXAA, which it wasn't, and `D3D12CreateDevice` still fails the same way on 0.81. CrossOver's DXVK passes the small program too, but the game hasn't been run on it since FSR was added. This repo doesn't supply a newer DXMT, since it would only stop the crash.
 - The setting is `up.mode` (2 is FSR, 0 is off). The client saves it through its online service, and no local copy was found.
 
 ### The Wine freeze

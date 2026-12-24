@@ -1,4 +1,4 @@
-// drshim v12: x86 hardware execute breakpoints for programs running under Wine on Rosetta 2 (CrossOver on
+// drshim v13: x86 hardware execute breakpoints for programs running under Wine on Rosetta 2 (CrossOver on
 // Apple Silicon), where debug registers do not exist. Loaded into the game process. No code bytes are modified.
 //
 // Debug registers: NtSetContextThread / NtGetContextThread / NtContinue are hooked and keep a per-thread shadow of
@@ -16,11 +16,16 @@
 // park at a safe point first. The gate state is in a shared section so drgate.dll can do the same from another
 // process (the Modded Evolve client suspends the game's main thread to record stalls).
 //
-// Environment switches, for testing: DRSHIM_NOBLOCKS, DRSHIM_NOCACHERET, DRSHIM_FASTRET, DRSHIM_NOGATE,
+// FSR guard: see "FSR guard" below. It only acts in a game that loads s2upscale.dll on a DXMT without
+// SwapDeviceContextState.
+//
+// Environment switches, for testing: DRSHIM_NOFSRGUARD, DRSHIM_NOBLOCKS, DRSHIM_NOCACHERET, DRSHIM_FASTRET, DRSHIM_NOGATE,
 // DRSHIM_STRESS (suspend the owner ~150 times a second), DRSHIM_STRESS2 (FlushProcessWriteBuffers likewise).
 // Build: x86_64-w64-mingw32-gcc -O2 -shared -o drshim.dll drshim.c
 // Log: drshim.log next to the DLL, started fresh on every load; the previous one is kept as drshim.prev.log.
+#define COBJMACROS
 #include <windows.h>
+#include <d3d11_1.h>
 #include <stdio.h>
 #include <stdint.h>
 #define MAXT 512
@@ -611,10 +616,45 @@ static DWORD WINAPI report(LPVOID x) { (void)x;
 
         for (int i = 0; i < MAXT; i++) { TS *o = &tab[i]; if (o->tid && owner(o)) L("  owner tid=%lu last_rip=%llx last_fa=%llx stepping=%d rf=%llx", o->tid, (unsigned long long)o->last_rip, (unsigned long long)o->last_fa, o->stepping, (unsigned long long)o->rf_addr); } }
     return 0; }
+/* FSR guard. The mod's s2upscale.dll calls CreateDeviceContextState and then SwapDeviceContextState. CrossOver 26.3's DXMT
+   accepts the first and ends the process in the second. s2upscale.dll copes with a refusal of the first, so that is what
+   it gets: the entry in DXMT's device table is replaced, in memory only. This happens while s2upscale.dll is being loaded,
+   so nothing changes for a game that never loads it, and it is done before the first call. */
+/* Which DXMT: builds without the call carry its name as text, for the "is not implemented" message, next to the name of
+   DXMT's source file. Builds that have it carry only the file name, and Wine's own Direct3D only the call's name. */
+typedef struct { ULONG flags; const struct { USHORT len, max; PWSTR buf; } *full, *base; PVOID dll; ULONG size; } LDRN;
+typedef VOID (CALLBACK *pLdrCb)(ULONG, const LDRN *, PVOID);
+typedef NTSTATUS (NTAPI *pLdrReg)(ULONG, pLdrCb, PVOID, PVOID *);
+static const GUID iid_dev1 = { 0xa04bfb29, 0x08ef, 0x43d6, { 0xa4, 0x9c, 0xa9, 0xbd, 0xbd, 0xcb, 0xe6, 0x86 } }; /* ID3D11Device1 */
+static HRESULT STDMETHODCALLTYPE fsr_refuse(ID3D11Device1 *d, UINT f, const D3D_FEATURE_LEVEL *l, UINT n, UINT v, REFIID i, D3D_FEATURE_LEVEL *c, ID3DDeviceContextState **s) {
+    (void)d; (void)f; (void)l; (void)n; (void)v; (void)i; (void)c; if (s) *s = NULL; L("FSR guard: CreateDeviceContextState refused"); return E_NOTIMPL; }
+static int img_has(HMODULE m, const char *t, size_t n) { /* a string in the read-only data of a loaded module */
+    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS*)((char*)m + ((IMAGE_DOS_HEADER*)m)->e_lfanew); IMAGE_SECTION_HEADER *sh = IMAGE_FIRST_SECTION(nt);
+    for (int i = 0; i < nt->FileHeader.NumberOfSections; i++) { if (memcmp(sh[i].Name, ".rdata", 6)) continue;
+        const char *a = (char*)m + sh[i].VirtualAddress, *e = a + sh[i].Misc.VirtualSize;
+        while (a + n <= e && (a = memchr(a, t[0], e - a - n + 1))) { if (!memcmp(a, t, n)) return 1; a++; } }
+    return 0; }
+static void fsr_guard(void) { static LONG once; HMODULE m = GetModuleHandleA("d3d11.dll"); if (!m || InterlockedExchange(&once, 1)) return;
+    static const char msg[] = "SwapDeviceContextState", src[] = "d3d11_context_impl.cpp";
+    if (!img_has(m, src, sizeof src - 1) || !img_has(m, msg, sizeof msg)) { L("FSR guard: not needed with this Direct3D 11"); return; }
+    PFN_D3D11_CREATE_DEVICE mk = (PFN_D3D11_CREATE_DEVICE)(void*)GetProcAddress(m, "D3D11CreateDevice"); ID3D11Device *d = NULL; ID3D11Device1 *d1 = NULL; DWORD o, t0 = GetTickCount();
+    /* a device of our own, to find the table every DXMT device shares; kept, because letting go of it here could wait for its threads */
+    HRESULT h = mk ? mk(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, 0, NULL, 0, D3D11_SDK_VERSION, &d, NULL, NULL) : E_FAIL;
+    if (SUCCEEDED(h)) h = ID3D11Device_QueryInterface(d, &iid_dev1, (void**)&d1);
+    if (FAILED(h) || !d1) { L("FSR guard: no device (%lx), turning on FSR will close the game", (unsigned long)h); return; }
+    void **e = (void**)&d1->lpVtbl->CreateDeviceContextState;
+    if (!VirtualProtect(e, sizeof *e, PAGE_READWRITE, &o)) { L("FSR guard: the table cannot be changed, turning on FSR will close the game"); return; }
+    InterlockedExchangePointer(e, (void*)fsr_refuse); VirtualProtect(e, sizeof *e, o, &o); L("FSR guard: on, FSR cannot run on this DXMT (%lu ms)", GetTickCount() - t0); }
+static VOID CALLBACK fsr_loaded(ULONG why, const LDRN *n, PVOID x) { (void)x;
+    if (why == 1 && n->base->len == 13 * sizeof(WCHAR) && !_wcsnicmp(n->base->buf, L"s2upscale.dll", 13)) fsr_guard(); }
+static void fsr_init(void) { static PVOID ck; if (GetEnvironmentVariableA("DRSHIM_NOFSRGUARD", NULL, 0)) { L("FSR guard off (DRSHIM_NOFSRGUARD)"); return; }
+    pLdrReg reg = (pLdrReg)(void*)GetProcAddress(GetModuleHandleA("ntdll.dll"), "LdrRegisterDllNotification");
+    if (!reg || reg(0, fsr_loaded, NULL, &ck) < 0) L("FSR guard: this Wine does not report loaded DLLs, turning on FSR may close the game");
+    else if (GetModuleHandleA("s2upscale.dll")) fsr_guard(); }
 BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) { (void)r;
     if (why == DLL_PROCESS_ATTACH) { DisableThreadLibraryCalls(h); static int once; if (once++) return TRUE;
         { char lp[MAX_PATH]; DWORD n = GetModuleFileNameA(h, lp, sizeof lp - 8); char *dot = n ? strrchr(lp, '.') : NULL; if (dot) { strcpy(dot, ".log"); char pv[MAX_PATH + 8]; memcpy(pv, lp, dot - lp); strcpy(pv + (dot - lp), ".prev.log"); MoveFileExA(lp, pv, MOVEFILE_REPLACE_EXISTING); lg = fopen(lp, "w"); } } /* log sits next to the DLL */ char exe[MAX_PATH]; GetModuleFileNameA(NULL, exe, sizeof exe);
-        { const char *nm = strrchr(exe, '\\'); L("drshim v12 attached to %s pid=%lu", nm ? nm + 1 : exe, GetCurrentProcessId()); } sg_init();   /* name only: the folder can hold a user name, and people share this log */
+        { const char *nm = strrchr(exe, '\\'); L("drshim v13 attached to %s pid=%lu", nm ? nm + 1 : exe, GetCurrentProcessId()); } sg_init();   /* name only: the folder can hold a user name, and people share this log */
         tramp = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
         if (!tramp || !hookable("NtContinue") || !hookable("NtSetContextThread") || !hookable("NtGetContextThread") || !hookable("KiUserExceptionDispatcher")) {
             L("ntdll is not in the form this was written for: nothing installed, the program runs as if drshim were not loaded"); return TRUE; }
@@ -630,6 +670,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) { (void)r;
         CreateThread(NULL, 0, sampler, NULL, 0, NULL);
 #endif
         oTerm = (pTerm)(tramp + 192); if (!hook("NtTerminateThread", hTerm, tramp + 192)) oTerm = NULL;
+        fsr_init();
         if (GetEnvironmentVariableA("DRSHIM_NOGATE", NULL, 0)) { gate_on = 0; L("gate off (DRSHIM_NOGATE)"); }
         oSusp = (pSusp)(tramp + 320); if (!hook("NtSuspendThread", hSusp, tramp + 320)) { oSusp = NULL; L("NtSuspendThread is not hooked"); }
         oFlush = (pFlush)(tramp + 384); if (!hook("NtFlushProcessWriteBuffers", hFlush, tramp + 384)) { oFlush = NULL; L("NtFlushProcessWriteBuffers is not hooked"); }
