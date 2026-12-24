@@ -4,6 +4,12 @@
 
 If the picture stops while the music keeps playing (most often in the Practice Range), that's a bug in Wine on macOS, not in these files. On CrossOver 26.3, the [freeze fix](CrossOver.md#freeze-fix-optional) makes a patched copy of CrossOver that stops it in the sessions tested so far. If you made that copy before v0.6, run `./install/install-crossover-fix.sh` again for the current build. The [MetalSharp Wine](MetalSharp.md) setup includes the fix, and [Heroic](Heroic.md#freeze-fix-optional) and [Wine set up by hand](Wine.md) can load it. The game runs on Sikarugir and GameHub without it; the fix just isn't included for them yet ([details](../DEVNOTE.md#the-wine-freeze)).
 
+## Game closes after turning on FSR
+
+Client 0.2.124 added DLSS, FSR and frame generation. In CrossOver with DXMT, turning on FSR closes the game. The other two haven't been tried, so leave all three off.
+
+The game remembers the choice, but it still gets to the main menu. From there, go to the options, then the graphics settings, turn the upscaler off and apply, before loading a level. [What goes wrong](../DEVNOTE.md#fsr-closes-the-game).
+
 ## Checking it loaded
 
 Log files appear in `C:\drshim`:

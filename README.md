@@ -28,6 +28,7 @@ Freezes, checking it loaded, PlayStation controllers, the Test Environment clien
 ## Limits
 
 - You may still get freezes or crashes, mostly in the Practice Range so far. The optional freeze fix isn't included for Sikarugir or GameHub yet ([details](DEVNOTE.md#the-wine-freeze)). Everything else works there.
+- Leave DLSS, FSR and frame generation off in the game's options (new in client 0.2.124). In CrossOver with DXMT, turning on FSR closes the game; the other two haven't been tried ([turning it back off](Instructions/Troubleshooting.md#game-closes-after-turning-on-fsr)).
 - This depends on Rosetta 2, which Apple is cutting back after macOS 27. Native ARM versions of Wine aren't supported yet ([what was tried](DEVNOTE.md#native-arm-wine)).
 
 ## Tested

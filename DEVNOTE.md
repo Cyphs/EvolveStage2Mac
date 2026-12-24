@@ -69,6 +69,17 @@ The workaround here: `drgate.dll`, loaded into the client, hooks `NtSuspendThrea
 
 A fallback to `xcopy /E /Y` or a copy done by the client itself when `robocopy` fails would fix it for every Wine user. The workaround here is a small real `robocopy.exe` placed in the bottle (`src/robocopy.c`).
 
+### FSR closes the game
+
+Client 0.2.124 (2026-12-24) added DLSS, FSR and frame generation. With CrossOver 26.3 and its own DXMT, turning on FSR closed the game two times out of two. The game exits with code 3 when FSR is applied, and the hook log ends with `by=exit-process from=msvcrt.dll,d3d11.dll,s2upscale.dll`.
+
+- `s2txaa_open` in `s2upscale.dll` calls `CreateDeviceContextState`, then `SwapDeviceContextState`. In CrossOver's DXMT the first succeeds and the second isn't implemented and ends the process: `d3d11_context_impl.cpp:SwapDeviceContextState is not implemented.` A small program that calls `s2txaa_open` with a stand-in for TXAA exits with code 3 the same way.
+- On D3DMetal `CreateDeviceContextState` returns `E_NOTIMPL`, so `s2txaa_open` returns -102 and nothing crashes. This was only tried in the small program, not in the game.
+- Making DXMT's `CreateDeviceContextState` return `E_NOTIMPL` as well gives the same -102 and no crash. The shim could do that, but doesn't yet.
+- That would only stop the crash. The FSR code also uses a Direct3D 12 device and fences that look shared with Direct3D 11. In the same test bottles, `D3D12CreateDevice` failed on DXMT's adapter (`E_NOINTERFACE`), and D3DMetal can't share a Direct3D 11 fence (`E_NOTIMPL`).
+- DXMT 0.81 implements `SwapDeviceContextState`; 0.80 doesn't. With 0.81 in a copy of CrossOver 26.3, FSR could be turned on in the main menu without the game closing, and the Practice Range loaded after that (one run). FSR hasn't been seen drawing there: it needs Anti-Aliasing set to TXAA, which it wasn't, and `D3D12CreateDevice` still fails the same way on 0.81. CrossOver's DXVK passes the small program too, but the game hasn't been run on it since FSR was added. This repo doesn't supply a newer DXMT, since it would only stop the crash.
+- The setting is `up.mode` (2 is FSR, 0 is off). The client saves it through its online service, and no local copy was found.
+
 ### The Wine freeze
 
 Sessions that loaded the Practice Range kept freezing, on restarts, Esc and alt-tab: the picture stops, the audio keeps going. It's a bug in Wine on macOS, explained under [For Wine and wrapper developers](#the-freeze-longjmp-on-macos-unblocks-signals-in-every-thread), and it also happens under Sikarugir. Nothing in the cause is specific to the range; my guess is that the range just sets it off most often, so it could show up elsewhere. Tutorials and solo modes haven't frozen since `drgate` was added, though that's a few hours of play, not proof.
