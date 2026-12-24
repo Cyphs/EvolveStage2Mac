@@ -30,7 +30,7 @@ evolve_running() {
 }
 if evolve_running; then echo "Modded Evolve is running. Close the game and the client first, then run this again."; exit 1; fi
 
-BOTTLE=""
+BOTTLE=""; CMD=""
 if [ "$2" = "--from-crossover" ]; then
   BOTTLE="$3"
   [ -n "$BOTTLE" ] || { echo "--from-crossover needs the bottle's name"; exit 1; }
@@ -86,7 +86,9 @@ rm -f "$C/drshim/setup.bat" "$C/drshim/setup.done"
 /usr/libexec/PlistBuddy -c 'Set :"Program Name and Path" /drshim/PlayEvolve.bat' "$APP/Contents/Info.plist"
 
 echo "Installed into $C/drshim"
-if [ -n "$BOTTLE" ]; then
+# A wrapper filled from CrossOver earlier has to keep using its .command, also when this is run again without --from-crossover.
+[ -n "$CMD" ] || { [ -L "$C/users/crossover" ] && [ -f "$(dirname "$APP")/Play Modded Evolve.command" ] && CMD="$(dirname "$APP")/Play Modded Evolve.command"; } || true
+if [ -n "$CMD" ]; then
   echo "Start the game with: $CMD"
 else
   echo "Start the game by opening $(basename "$APP")"

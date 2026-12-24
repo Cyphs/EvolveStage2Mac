@@ -28,7 +28,7 @@ Install, close the client if it opens, then from this repo's folder:
 ./install/install-prefix.sh "$WINEPREFIX" "$WINE" "/path/to/dxvk/x64"
 ```
 
-The first line waits until the first Wine has fully closed. Start the client with this every time:
+The first line waits until the first Wine has fully closed. To update this repo's files later, set `WINEPREFIX` and `WINE` again and run only the last line. Start the client with this every time:
 
 ```
 DYLD_INSERT_LIBRARIES="$WINEPREFIX/drive_c/drshim/winefix.dylib" "$WINE" cmd /c 'C:\drshim\PlayEvolve.bat'

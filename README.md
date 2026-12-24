@@ -25,6 +25,19 @@ Then start the client with `C:\drshim\PlayEvolve.bat` every time (in GameHub, it
 
 Freezes, checking it loaded, PlayStation controllers, the Test Environment client and uninstalling: [Troubleshooting](Instructions/Troubleshooting.md).
 
+## Getting a newer version of these files
+
+The client doesn't update the files from this repo. When there's a new version here:
+
+1. Close the game and the client.
+2. [Download this repo](https://github.com/Cyphs/EvolveStage2Mac/archive/refs/heads/main.zip) again and unzip it.
+3. Open Terminal in the new folder and run the install command from your setup's page again, without the setup file. On Sikarugir, also leave out `--from-crossover` and the bottle name.
+4. Start the game the same way as before.
+
+GameHub has no install command. Replace the `bin` folder inside the old folder with the new `bin`.
+
+Your game and settings stay as they are. The separate CrossOver freeze fix only needs its script run again if you made it before v0.8.
+
 ## Limits
 
 - You may still get freezes or crashes, mostly in the Practice Range so far. The optional freeze fix isn't included for Sikarugir or GameHub yet ([details](DEVNOTE.md#the-wine-freeze)). Everything else works there.
