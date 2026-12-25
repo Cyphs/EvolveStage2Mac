@@ -10,6 +10,18 @@ Client 0.2.124 added DLSS, FSR and frame generation. In CrossOver with DXMT, tur
 
 Without the new file, the game remembers the choice but still gets to the main menu. From there, go to the options, then the graphics settings, turn the upscaler off and apply, before loading a level. [What goes wrong](../DEVNOTE.md#fsr-closes-the-game).
 
+## Stuck on "Checking your account"
+
+This started with client 0.2.124 and is fixed in the current `drshim.dll`. [Get the new version](../README.md#getting-a-newer-version-of-these-files), start the client again and wait about 15 seconds in the main menu before pressing Play. [What goes wrong](../DEVNOTE.md#the-menu-stays-at-checking-your-account).
+
+## Game closes after changing the resolution or window mode
+
+Also fixed in the current `drshim.dll`, so [get the new version](../README.md#getting-a-newer-version-of-these-files). It could happen at other times too. [What goes wrong](../DEVNOTE.md#writeprocessmemory-makes-the-page-unreadable-for-a-moment).
+
+## "Unsupported video card detected"
+
+If the box says `vendor id = 0x0000`, Wine has lost track of your screen. Close the game, the client and the wrapper app completely, then start again. Seen in Sikarugir with two screens, after changing the resolution.
+
 ## Play does nothing on the first run
 
 The first time, the client can ask for your name twice. After that, Play may do nothing, and the client doesn't say why. Close the client and start it again the way your setup's page says, then press Play. This can happen with any setup.
@@ -29,7 +41,9 @@ Log files appear in `C:\drshim` (in GameHub, in the `bin` folder):
 
 On MetalSharp Wine, `play.log` in the `modded-evolve` folder gets `winefix: loaded` lines when the freeze fix is in. Wine started from Terminal prints them there.
 
-If something goes wrong, those two files and `drgate.log` are what to attach to a report. [Where to report, and what to include](../README.md#evolvestage2mac); please don't send tickets or logs to the Modded Evolve team.
+If something goes wrong, close the game and the client, and let the script gather the logs. In the `EvolveStage2Mac-main` folder in Terminal, type `./tools/collect-logs.sh` and a space, drag in your wrapper app (or the bottle or prefix folder), and press Return. It puts an `evolve-logs` zip on your Desktop, with player names, IDs, internet addresses and your Mac's name replaced. It sends nothing. Have a look through the zip before you share it, in case it missed something. In GameHub, attach `drwatch.log`, `drshim.log` and `drgate.log` yourself.
+
+[Where to report, and what to include](../README.md#evolvestage2mac); please don't send tickets or logs to the Modded Evolve team.
 
 ## PlayStation controllers
 

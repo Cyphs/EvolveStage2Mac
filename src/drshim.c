@@ -1,4 +1,4 @@
-// drshim v13: x86 hardware execute breakpoints for programs running under Wine on Rosetta 2 (CrossOver on
+// drshim v16: x86 hardware execute breakpoints for programs running under Wine on Rosetta 2 (CrossOver on
 // Apple Silicon), where debug registers do not exist. Loaded into the game process. No code bytes are modified.
 //
 // Debug registers: NtSetContextThread / NtGetContextThread / NtContinue are hooked and keep a per-thread shadow of
@@ -19,7 +19,12 @@
 // FSR guard: see "FSR guard" below. It only acts in a game that loads s2upscale.dll on a DXMT without
 // SwapDeviceContextState.
 //
-// Environment switches, for testing: DRSHIM_NOFSRGUARD, DRSHIM_NOBLOCKS, DRSHIM_NOCACHERET, DRSHIM_FASTRET, DRSHIM_NOGATE,
+// Memory pages: see "Pages in memory" below. It only acts on a Wine that reports every page as not in memory.
+//
+// False faults: see "False faults" below. Wine makes a page unreadable for a moment while a program writes to it with
+// WriteProcessMemory. The program's writes to its own data are done directly, and a read that still fails is tried again.
+//
+// Environment switches, for testing: DRSHIM_NOWRITEFIX, DRSHIM_NOFALSEFIX, DRSHIM_NOWSFIX, DRSHIM_NOFSRGUARD, DRSHIM_NOBLOCKS, DRSHIM_NOCACHERET, DRSHIM_FASTRET, DRSHIM_NOGATE,
 // DRSHIM_STRESS (suspend the owner ~150 times a second), DRSHIM_STRESS2 (FlushProcessWriteBuffers likewise).
 // Build: x86_64-w64-mingw32-gcc -O2 -shared -o drshim.dll drshim.c
 // Log: drshim.log next to the DLL, started fresh on every load; the previous one is kept as drshim.prev.log.
@@ -420,6 +425,30 @@ static void ereport(void) { ULONG_PTR base = (ULONG_PTR)GetModuleHandleA(NULL); 
         for (int k = -16; k < 12; k++) n += snprintf(hx + n, sizeof hx - n, k == 0 ? "| %02x " : "%02x ", q[k]);
         L("   bytes +%llx: %s", (unsigned long long)(etab[i].a - base), hx); shown++; } } }
     memset(etab, 0, sizeof etab); }
+/* False faults: while a program writes to its own memory with WriteProcessMemory, this Wine sets the whole page to "no access" for a
+   moment, and a read by another thread at that moment fails. The game keeps writing to one page of its data this way, so now and then
+   it closes with an access violation there. The writes are done directly (hWrite below). For what is left, the fault is tried again:
+   a "no access" page of the game's own file is given up to 200 ms to come back, and a page that allows the access is tried up to 40
+   times, so a real fault still reaches the game. */
+static struct { DWORD tid, tick; int n; ULONG_PTR rip, fa; } ff[64]; static volatile LONG nfalse, nffgive; static int ff_on = 1;
+static int false_fault(CONTEXT *c, EXCEPTION_RECORD *r) {
+    if (!ff_on || r->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || r->NumberParameters < 2 || r->ExceptionInformation[0] > 1) return 0;
+    ULONG_PTR fa = r->ExceptionInformation[1]; int wr = r->ExceptionInformation[0] == 1; MEMORY_BASIC_INFORMATION m;
+    if (fa < 0x10000 || fa >> 47 || !VirtualQuery((void*)fa, &m, sizeof m) || m.State != MEM_COMMIT || (m.Protect & PAGE_GUARD)) return 0;
+    DWORD ok = PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY | (wr ? 0 : PAGE_READONLY | PAGE_EXECUTE_READ);
+    int closed = 0;
+    if (m.Protect == PAGE_NOACCESS && m.AllocationBase == (void*)GetModuleHandleA(NULL)) { DWORD t0 = GetTickCount(); closed = 1;
+        do { if (closed++ > 20) Sleep(1); if (!VirtualQuery((void*)fa, &m, sizeof m)) return 0; } while (m.Protect == PAGE_NOACCESS && GetTickCount() - t0 < 200); }
+    if (!(m.Protect & ok)) return 0;
+    DWORD tid = GetCurrentThreadId(), now = GetTickCount(); int i = (tid >> 2) % 64;
+    if (ff[i].tid != tid || ff[i].rip != c->Rip || ff[i].fa != fa || now - ff[i].tick > 1000) { ff[i].tid = tid; ff[i].rip = c->Rip; ff[i].fa = fa; ff[i].n = 0; }
+    if (closed) ff[i].n = 0;
+    ff[i].tick = now; int n = ++ff[i].n;
+    if (n > 40) { if (InterlockedIncrement(&nffgive) <= 10) L("false fault: gave up, %s %llx at %llx still fails", wr ? "writing" : "reading", (unsigned long long)fa, (unsigned long long)c->Rip); return 0; }
+    if (n == 1 && InterlockedIncrement(&nfalse) <= 60) L("false fault: %s %llx at %llx, page %s, trying again", wr ? "writing" : "reading", (unsigned long long)fa, (unsigned long long)c->Rip, closed ? "was closed for a moment" : "allows it");
+    if (n > 2) Sleep(1);
+    if (n >= 10 && n % 10 == 0) { DWORD o; VirtualProtect((void*)(fa & ~(ULONG_PTR)0xFFF), 0x1000, m.Protect, &o); }
+    return 1; }
 static int pre_dispatch0(CONTEXT *c, EXCEPTION_RECORD *r) {
     DWORD tid = GetCurrentThreadId();
     gate_park(tid);
@@ -491,6 +520,9 @@ static int pre_dispatch0(CONTEXT *c, EXCEPTION_RECORD *r) {
         s->nsusp = 0;
         if (!s->had_tf) { ReleaseSRWLockExclusive(&lk); c->EFlags &= ~TF; oCont(c, FALSE); }
     }
+    if (r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && !(s && s->stepping)) { ReleaseSRWLockExclusive(&lk);
+        if (false_fault(c, r)) oCont(c, FALSE);
+        AcquireSRWLockExclusive(&lk); }
     if (s && owner(s) && r->ExceptionCode != EXCEPTION_ACCESS_VIOLATION && InterlockedIncrement(&npass) < 60) { L("PASS to game: code=%lx rip=%llx efl=%lx stepping=%d had_tf=%d late=%d", r->ExceptionCode, (unsigned long long)c->Rip, c->EFlags, s->stepping, s->had_tf, s->late_step); if (r->ExceptionCode == EXCEPTION_SINGLE_STEP) rdump("single-step passed to game"); }
     if (s) { s->in_exc = 1; if (s->dr7) { c->Dr0 = s->dr[0]; c->Dr1 = s->dr[1]; c->Dr2 = s->dr[2]; c->Dr3 = s->dr[3]; c->Dr6 = s->dr6; c->Dr7 = s->dr7; } }
     ReleaseSRWLockExclusive(&lk);
@@ -651,10 +683,40 @@ static void fsr_init(void) { static PVOID ck; if (GetEnvironmentVariableA("DRSHI
     pLdrReg reg = (pLdrReg)(void*)GetProcAddress(GetModuleHandleA("ntdll.dll"), "LdrRegisterDllNotification");
     if (!reg || reg(0, fsr_loaded, NULL, &ck) < 0) L("FSR guard: this Wine does not report loaded DLLs, turning on FSR may close the game");
     else if (GetModuleHandleA("s2upscale.dll")) fsr_guard(); }
+/* Pages in memory: a program can ask which of its pages are in physical memory (QueryWorkingSetEx). Wine reads that from
+   /proc/self/pagemap, which macOS does not have, and most builds then answer "none" and report success. Since client 0.2.124 the
+   client's stage helper skips such pages when it looks for the game's settings, finds nothing, and the main menu stays at "Checking your
+   account". If a page that was just written is reported as not in memory, the question is refused instead, and the helper reads
+   the memory directly, as it did before 0.2.124. */
+/* Writes to the program's own plain data: a direct copy, so that the page stays readable. Everything else goes to Wine. */
+typedef NTSTATUS (NTAPI *pWrite)(HANDLE, PVOID, LPCVOID, SIZE_T, SIZE_T *); static pWrite oWrite; static volatile LONG ndirect;
+static int plain(const void *a, SIZE_T n, DWORD ok) { MEMORY_BASIC_INFORMATION m;
+    return VirtualQuery(a, &m, sizeof m) && m.State == MEM_COMMIT && (m.Protect & ok) && !(m.Protect & PAGE_GUARD) && n <= (SIZE_T)((char*)m.BaseAddress + m.RegionSize - (const char*)a); }
+static NTSTATUS NTAPI hWrite(HANDLE p, PVOID a, LPCVOID src, SIZE_T n, SIZE_T *ret) {
+    if (p == GetCurrentProcess() && n && n <= 4096 && plain(a, n, PAGE_READWRITE | PAGE_WRITECOPY) && plain(src, n, PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) {
+        if (n == 4 && !((ULONG_PTR)a & 3)) *(volatile uint32_t*)a = *(const uint32_t*)src; else if (n == 8 && !((ULONG_PTR)a & 7)) *(volatile uint64_t*)a = *(const uint64_t*)src; else memmove(a, src, n);
+        if (ret) *ret = n;
+        if (InterlockedIncrement(&ndirect) == 1) L("own writes: first one done directly, at %llx", (unsigned long long)(ULONG_PTR)a);
+        return 0; }
+    return oWrite(p, a, src, n, ret); }
+static void wr_init(void) { if (GetEnvironmentVariableA("DRSHIM_NOWRITEFIX", NULL, 0)) { L("own writes: left to Wine (DRSHIM_NOWRITEFIX)"); return; }
+    oWrite = (pWrite)(tramp + 576); if (!hook("NtWriteVirtualMemory", hWrite, tramp + 576)) { oWrite = NULL; L("own writes: NtWriteVirtualMemory is not hooked"); } }
+typedef NTSTATUS (NTAPI *pQvm)(HANDLE, LPCVOID, ULONG, PVOID, SIZE_T, SIZE_T *); static pQvm oQvm; static volatile LONG nws;
+static NTSTATUS NTAPI hQvm(HANDLE p, LPCVOID a, ULONG cls, PVOID buf, SIZE_T len, SIZE_T *ret) {
+    if (cls != 4 /* MemoryWorkingSetExInformation */) return oQvm(p, a, cls, buf, len, ret);
+    if (InterlockedIncrement(&nws) == 1) L("page check: first question refused, the program has to read the memory itself");
+    return (NTSTATUS)0xC0000003; /* STATUS_INVALID_INFO_CLASS */ }
+static void ws_init(void) { if (GetEnvironmentVariableA("DRSHIM_NOWSFIX", NULL, 0)) { L("page check fix off (DRSHIM_NOWSFIX)"); return; }
+    pQvm q = (pQvm)(void*)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQueryVirtualMemory"); struct { PVOID va; ULONG_PTR attr; } w = {0};
+    volatile char *t = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE); if (!q || !t) return;
+    *t = 1; w.va = (PVOID)t; NTSTATUS st = q(GetCurrentProcess(), NULL, 4, &w, sizeof w, NULL); VirtualFree((PVOID)t, 0, MEM_RELEASE);
+    if (st < 0 || (w.attr & 1)) { L("page check: this Wine %s, left alone", st < 0 ? "refuses it" : "answers correctly"); return; }
+    oQvm = (pQvm)(tramp + 512); if (!hook("NtQueryVirtualMemory", hQvm, tramp + 512)) { L("page check: NtQueryVirtualMemory is not hooked, the account check may not finish"); return; }
+    L("page check: this Wine reports every page as not in memory, refusing the question instead"); }
 BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) { (void)r;
     if (why == DLL_PROCESS_ATTACH) { DisableThreadLibraryCalls(h); static int once; if (once++) return TRUE;
         { char lp[MAX_PATH]; DWORD n = GetModuleFileNameA(h, lp, sizeof lp - 8); char *dot = n ? strrchr(lp, '.') : NULL; if (dot) { strcpy(dot, ".log"); char pv[MAX_PATH + 8]; memcpy(pv, lp, dot - lp); strcpy(pv + (dot - lp), ".prev.log"); MoveFileExA(lp, pv, MOVEFILE_REPLACE_EXISTING); lg = fopen(lp, "w"); } } /* log sits next to the DLL */ char exe[MAX_PATH]; GetModuleFileNameA(NULL, exe, sizeof exe);
-        { const char *nm = strrchr(exe, '\\'); L("drshim v13 attached to %s pid=%lu", nm ? nm + 1 : exe, GetCurrentProcessId()); } sg_init();   /* name only: the folder can hold a user name, and people share this log */
+        { const char *nm = strrchr(exe, '\\'); L("drshim v16 attached to %s pid=%lu", nm ? nm + 1 : exe, GetCurrentProcessId()); } sg_init();   /* name only: the folder can hold a user name, and people share this log */
         tramp = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
         if (!tramp || !hookable("NtContinue") || !hookable("NtSetContextThread") || !hookable("NtGetContextThread") || !hookable("KiUserExceptionDispatcher")) {
             L("ntdll is not in the form this was written for: nothing installed, the program runs as if drshim were not loaded"); return TRUE; }
@@ -670,7 +732,8 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) { (void)r;
         CreateThread(NULL, 0, sampler, NULL, 0, NULL);
 #endif
         oTerm = (pTerm)(tramp + 192); if (!hook("NtTerminateThread", hTerm, tramp + 192)) oTerm = NULL;
-        fsr_init();
+        fsr_init(); ws_init(); wr_init();
+        if (GetEnvironmentVariableA("DRSHIM_NOFALSEFIX", NULL, 0)) { ff_on = 0; L("false fault fix off (DRSHIM_NOFALSEFIX)"); }
         if (GetEnvironmentVariableA("DRSHIM_NOGATE", NULL, 0)) { gate_on = 0; L("gate off (DRSHIM_NOGATE)"); }
         oSusp = (pSusp)(tramp + 320); if (!hook("NtSuspendThread", hSusp, tramp + 320)) { oSusp = NULL; L("NtSuspendThread is not hooked"); }
         oFlush = (pFlush)(tramp + 384); if (!hook("NtFlushProcessWriteBuffers", hFlush, tramp + 384)) { oFlush = NULL; L("NtFlushProcessWriteBuffers is not hooked"); }

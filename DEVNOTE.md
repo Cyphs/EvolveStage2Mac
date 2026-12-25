@@ -17,8 +17,9 @@ Three things stop Stage 2 from being playable under CrossOver on Apple Silicon. 
 - TICKET-24WGCV (`80000004 @ Evolve.exe+0x3b9c000`): caused by an experimental build of the shim that let one of its own single-step exceptions reach the game. Not yours. Sorry for the noise.
 - TICKET-XNV5Y7 and TICKET-TQ9M4E (`exit-code 1`): a frozen game closed by hand while your client was still open. Ignore.
 - TICKET-3FEWE8 (`exit-code -2147483391`, i.e. 0x80000101 raised from native code on the main thread two seconds after joining the Practice Range): happened once; Wine's message was not recorded.
-- TICKET-A3S8DD (`c0000005 @ Evolve.exe+0xe07800`): seven minutes into the Practice Range, as the game lost focus. Same family as the next three, I assume.
-- TICKET-5HFKG3, TICKET-RNT6E5 (both `c0000005 @ Evolve.exe+0x2eb700`) and TICKET-GAQZX6 (`c0000005 @ Evolve.exe+0x26d700`): unexplained. The first two happened two seconds into a tutorial level (hunter tutorial as Markov; monster tutorial as Goliath, loaded right after quitting the hunter one), the third nine minutes into the monster tutorial when using an ability. In the two dumps I kept, a read of the image's `.data` section faulted, both times on the same page: a worker thread reading `0x1428d707c` at `Evolve.exe+0x2eb787`, and the main thread reading `0x1428d7018` at `Evolve.exe+0x26d782`. A plain read of `.data` should not fault, so something makes that page unreadable for a moment or the fault is spurious; the shim does not touch that page. The first was on an older build and I blamed stale copied code; the second was on the current build, which drops its copies on every rewrite, so that explanation no longer holds. The same sequences did not crash when repeated. If you see this signature from Windows players it is not the shim; if you never do, it probably is.
+- TICKET-A3S8DD (`c0000005 @ Evolve.exe+0xe07800`): seven minutes into the Practice Range, as the game lost focus. Same cause as the next four; it read `0x1428d70c0`.
+- TICKET-5HFKG3, TICKET-RNT6E5 (both `c0000005 @ Evolve.exe+0x2eb700`), TICKET-GAQZX6 and TICKET-ZANFJF (both `c0000005 @ Evolve.exe+0x26d...`): not yours. A read of the game's own `.data` failed on the page at `0x1428d7000`, because Wine makes a page unreadable for a moment while something writes to it ([explained below](#writeprocessmemory-makes-the-page-unreadable-for-a-moment)). The dumps show reads of `0x1428d707c` at `Evolve.exe+0x2eb787`, `0x1428d7018` at `+0x26d782` and `0x1428d701c` at `+0x26d54e`. Worked around in the shim since v16.
+- TICKET-QYQ5RX (`exit-code 1`): closed by hand while testing. Ignore.
 
 ### 1. The game closes itself during startup
 
@@ -81,6 +82,15 @@ Client 0.2.124 (2026-12-24) added DLSS, FSR and frame generation. With CrossOver
 - This only stops the crash. The FSR code also uses a Direct3D 12 device and fences that look shared with Direct3D 11. In the same test bottles, `D3D12CreateDevice` failed on DXMT's adapter (`E_NOINTERFACE`), and D3DMetal can't share a Direct3D 11 fence (`E_NOTIMPL`).
 - DXMT 0.81 implements `SwapDeviceContextState`. With 0.81 in a copy of CrossOver 26.3, FSR could be turned on in the main menu without the game closing, and the Practice Range loaded after that (one run). FSR hasn't been seen drawing there: it needs Anti-Aliasing set to TXAA, which it wasn't, and `D3D12CreateDevice` still fails the same way on 0.81. CrossOver's DXVK passes the small program too, but the game hasn't been run on it since FSR was added. This repo doesn't supply a newer DXMT, since it would only stop the crash.
 - The setting is `up.mode` (2 is FSR, 0 is off). The client saves it through its online service, and no local copy was found.
+
+### The menu stays at "Checking your account"
+
+Since client 0.2.124 (2026-12-24), the main menu can stay at "Checking your account. Try again in a moment." and Play does nothing. The client log then says `settings: no mailbox confirmed in 120 s (0 candidate(s) watched)`.
+
+- To find the place in the game's memory where it leaves the account data, `legacy_stage_helper` asks `K32QueryWorkingSetEx` which pages are in memory and skips the others. On macOS, CrossOver's and Sikarugir's Wine answer that none are, without an error: they read `/proc/self/pagemap`, which only exists on Linux. In a small test, 0 of 256 pages just written were reported as present. MetalSharp Wine reports all 256.
+- An account that already has everything unlocked can still play, so it's easy to miss. The failed search was in the logs of such an account in CrossOver too.
+- The workaround: since v14, `drshim.dll` checks at start-up whether Wine reports a page it has just written as absent. If so, it makes that one question fail, and the helper reads the memory directly instead. In Sikarugir (two Macs) and CrossOver the search then succeeded within 12 seconds. `DRSHIM_NOWSFIX=1` turns it off.
+- Pressing Play in the first seconds in the menu can still show the message once.
 
 ### The client can ask for the name twice
 
@@ -167,6 +177,26 @@ Found on 2026-12-21 while testing the freeze fix. It's a separate bug, in stock 
 
 I haven't seen it freeze Evolve: none of the saved samples of a frozen game show this lock. With 0007 the game ran one offline session of 13 minutes and one of about 7 minutes with the normal client, both with range restarts and no freeze.
 
+### WriteProcessMemory makes the page unreadable for a moment
+
+When a program writes to its own data with `WriteProcessMemory`, most of the Wine builds tried here set the whole page to no access while they copy. A thread that reads the page in that moment gets an access violation. As far as I know, Windows doesn't do this (not tested).
+
+Evolve writes this way to a page of its `.data` that other threads read, so now and then it closes with `c0000005` there. It was seen in CrossOver and Sikarugir, several times within seconds of changing the resolution or window mode. Why that makes it more likely isn't known.
+
+`src/writetest.c` shows it without the game: one thread writes, three read, for 4 seconds.
+
+| Wine | failed reads | with `drshim.dll` v16 |
+|---|---|---|
+| CrossOver 26.3, unmodified | 155,331 | 0 |
+| CrossOver 26.3 with the `ntdll.so` from this repo | 151,453 | 0 |
+| Sikarugir `WS12WineSikarugir11.0_2` | 131,380 | 0 |
+| MetalSharp Wine 17.0, x86_64 | 150,181 | 0 |
+| Wine Staging 11.23 (from Heroic) | 0 | 0 |
+
+Wine Staging doesn't have the problem. Whether that comes from the newer Wine or from Staging's own patches isn't checked.
+
+Since v16 the shim does two things. Small writes by the game to its own plain data are copied directly, so the page stays readable. If a read still fails on a closed page of `Evolve.exe`, the shim waits up to 200 ms for it to open and tries again; a real fault still reaches the game. That second part is what caught it in the game: `false fault: reading 1428d7018 at 14026d782, page was closed for a moment, trying again` in `drshim.log`, and the session went on for more than half an hour. `DRSHIM_NOWRITEFIX=1` and `DRSHIM_NOFALSEFIX=1` turn them off. With only the second part on, the test program still loses reads, because it writes without a pause.
+
 ### Debug registers under Rosetta
 
 The game relies on four hardware execute breakpoints ([part 1](#1-the-game-closes-itself-during-startup)). Under Rosetta, CrossOver's Wine logs `Setting debug registers is not supported under Rosetta, faking success`: the registers read back as 0 and never fire. Wine on Rosetta does enforce no-execute on `PAGE_READONLY` pages, which is what `drshim.dll` builds its emulation on. Stock Wine and Wine Staging refuse the context instead (next part).
@@ -183,6 +213,7 @@ Tried on 2026-12-20 with client 0.2.113 on macOS 27 under Rosetta, offline, up t
 - Game Porting Toolkit 3.0-3 (Wine 7.7, Heroic and Gcenx): the setup works; the client hangs at start-up with a stack overflow and no window.
 - The setup is a 32-bit Inno Setup 6.7 program; on Wine 11 it stops with `Exception frame is not in stack limits` (Staging 11.6, 11.13 and 11.23, stable 11.0). `install-prefix.sh` can unpack it instead with `tools/innoextract.exe`; the result is the same files minus the uninstaller, and the client and game run from them.
 - The client's window stays blank on Wine Staging 11.23, with DXVK and with wined3d (`GL_INVALID_FRAMEBUFFER_OPERATION` from `glClear`). With `renderer=no3d` and built-in `d3d11` and `d3d10core` set for `ModdedEvolveLauncher.exe` only, it draws. `install-prefix.sh` sets that; the game still uses DXVK. A client update (0.2.113 to 0.2.120) went through on a prefix set up this way.
+- In Sikarugir with two screens, the game showed "Unsupported video card detected" with vendor and device `0x0000` on two starts, each after a session with resolution changes and with the client left open. Wine had lost the main screen, so the game found the graphics card but no display. Restarting the whole wrapper cleared it.
 - Stock Wine reports a made-up old graphics card and CryEngine shows "Unsupported video card detected". `install-prefix.sh` sets `VideoPciVendorID` and `VideoPciDeviceID` under `HKCU\Software\Wine\Direct3D` to stop that.
 
 ### MetalSharp Wine
@@ -272,7 +303,7 @@ tstress.exe <tid> <seconds> 5               suspends that thread about 150 times
 tstress.exe <tid> <seconds> 5 drgate.dll    the same, through the gate
 ```
 
-Four more, as source only: `src/rtest.c`, `src/fztest.c` and `src/mslock.c` (Windows, build with mingw) reproduce the `_sigtramp` bug, the freeze and the MSync deadlock, and `src/sigmask.c` (native macOS) is the signal-mask test. Build and run steps are at the top of each.
+Five more, as source only: `src/rtest.c`, `src/fztest.c`, `src/mslock.c` and `src/writetest.c` (Windows, build with mingw) reproduce the `_sigtramp` bug, the freeze, the MSync deadlock and the failed reads during `WriteProcessMemory`, and `src/sigmask.c` (native macOS) is the signal-mask test. Build and run steps are at the top of each.
 
 ## What is verified and what is not
 
@@ -284,5 +315,6 @@ That was all in CrossOver. The other setups, all on the Mac mini:
 
 - MetalSharp Wine 17.0 (x86_64): about an hour and a half in the Practice Range with 66 restarts and no freeze, once both fixes were in. No online play or other maps.
 - GameHub 0.8.613: one match.
-- Sikarugir: the hunter tutorial, before its script added the freeze fix. No online play.
+- Sikarugir: the hunter tutorial, the monster tutorial up to the hunting part, and the Practice Range. No online play.
+- `drshim.dll` v16: a 41-minute session in CrossOver with dozens of resolution and window mode changes, and one of about 40 minutes in Sikarugir, both without a crash. On MetalSharp Wine only the test programs were run with it. GameHub, Heroic and Wine set up by hand haven't been tried with it.
 - Heroic and Wine set up by hand: up to the main menu.
