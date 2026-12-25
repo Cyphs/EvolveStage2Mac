@@ -1,7 +1,7 @@
 /* winefix: keeps two Wine bugs on macOS from freezing games, without changing any file of Wine.
  *
  * It is loaded into an x86_64 Wine with DYLD_INSERT_LIBRARIES, so it only works with a Wine whose program allows that
- * (MetalSharp Wine does). Both fixes are the ones from patches/, done from outside:
+ * (MetalSharp Wine, Wine Staging and Sikarugir's do). Both fixes are the ones from patches/, done from outside:
  *
  * 1. Lost signal mask (patches/0002). When a call into ntdll faults, Wine jumps out of it with longjmp. On macOS that
  *    restores the signal mask of the whole process instead of one thread, so another thread can be suspended in the

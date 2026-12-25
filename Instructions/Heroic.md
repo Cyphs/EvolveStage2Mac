@@ -25,7 +25,7 @@ Checked up to the game's main menu. A match and online play have not been run th
 `install-prefix.sh` can unpack the setup itself, so Wine-Crossover isn't needed.
 
 1. **Wine Manager**: install **Wine-Staging-macOS-latest**.
-2. Open Terminal and run this with the path to your setup file:
+2. Open Terminal and run this with the path to your setup file. For the last line, type it up to the setup file's first quote, then drag the file into the Terminal window to fill in the path:
 
    ```
    curl -L https://github.com/Cyphs/EvolveStage2Mac/archive/refs/heads/main.tar.gz | tar xz

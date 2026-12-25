@@ -12,7 +12,7 @@ Unofficial and AI-assisted. I'm not on the Modded Evolve team. Nothing in the ga
 
 ## Install
 
-Pick the one you use:
+Pick the one you use. If you don't have any yet, CrossOver is the most tested, and Sikarugir and MetalSharp Wine are free and include the freeze fix.
 
 - [CrossOver](Instructions/CrossOver.md)
 - [Sikarugir](Instructions/Sikarugir.md), a free alternative to CrossOver
@@ -21,9 +21,15 @@ Pick the one you use:
 - [Heroic Games Launcher](Instructions/Heroic.md)
 - [Wine set up by hand](Instructions/Wine.md)
 
-Then start the client with `C:\drshim\PlayEvolve.bat` every time (in GameHub, its Play button; with MetalSharp Wine, `Play Modded Evolve.command`). Started any other way, the files aren't loaded and the game closes during startup again.
+Then start the client the way your setup's page says, every time. Started any other way, the files aren't loaded and the game closes during startup again.
 
 Freezes, checking it loaded, PlayStation controllers, the Test Environment client and uninstalling: [Troubleshooting](Instructions/Troubleshooting.md).
+
+## Limits
+
+- You may still get freezes or crashes, mostly in the Practice Range so far. The freeze fix isn't included for GameHub yet ([details](DEVNOTE.md#the-wine-freeze)). Everything else works there.
+- Leave DLSS, FSR and frame generation off in the game's options (new in client 0.2.124). FSR doesn't work in CrossOver, and with older copies of these files it closes the game ([what to do](Instructions/Troubleshooting.md#game-closes-after-turning-on-fsr)). The other two haven't been tried.
+- This depends on Rosetta 2, which Apple is cutting back after macOS 27. Native ARM versions of Wine aren't supported yet ([what was tried](DEVNOTE.md#native-arm-wine)).
 
 ## Getting a newer version of these files
 
@@ -43,13 +49,7 @@ The client doesn't update the files from this repo. When there's a new version h
 
 GameHub has no install command. [Download the ZIP](https://github.com/Cyphs/EvolveStage2Mac/archive/refs/heads/main.zip) and replace the `bin` folder inside the old folder with the new `bin`.
 
-Your game and settings stay as they are. The separate CrossOver freeze fix only needs its script run again if you made it before v0.8.
-
-## Limits
-
-- You may still get freezes or crashes, mostly in the Practice Range so far. The freeze fix isn't included for GameHub yet ([details](DEVNOTE.md#the-wine-freeze)). Everything else works there.
-- Leave DLSS, FSR and frame generation off in the game's options (new in client 0.2.124). FSR doesn't work in CrossOver, and with older copies of these files it closes the game ([what to do](Instructions/Troubleshooting.md#game-closes-after-turning-on-fsr)). The other two haven't been tried.
-- This depends on Rosetta 2, which Apple is cutting back after macOS 27. Native ARM versions of Wine aren't supported yet ([what was tried](DEVNOTE.md#native-arm-wine)).
+Your game and settings stay as they are. The separate CrossOver freeze fix only needs its script run again if you made it before v0.8 (December 21, 2026).
 
 ## Tested
 
@@ -59,6 +59,6 @@ Base M4 Mac mini and M5 MacBook Pro (16 GB) on macOS 27, mostly in CrossOver 26.
 
 What causes each problem, how the files deal with it, and what would fix it, for the mod's developers, Wine developers and anyone digging in: [DEVNOTE.md](DEVNOTE.md).
 
-To build from source: `brew install mingw-w64`, then `./src/build.sh`. The files in `bin/` are what that produces. The patched Wine files in `wine/` are built separately; their source is in [wine/README.md](wine/README.md).
+To build from source: `brew install mingw-w64`, then `./src/build.sh`. It makes the `.dll` and `.exe` files in `bin/` and `tests/`, and `metalsharp/winefix.dylib` (needs Apple's command line tools). The `.bat` files are written by hand. The patched Wine files in `wine/` are built separately; their source is in [wine/README.md](wine/README.md).
 
 MIT license, see [LICENSE](LICENSE), except the Wine files in `wine/`, the Wine patches in `patches/` and `winefix` (`src/winefix.c`, `metalsharp/`), which are LGPL 2.1 like Wine ([wine/COPYING.LIB](wine/COPYING.LIB)), and innoextract in `tools/`, which has [its own](tools/innoextract-LICENSE.txt).

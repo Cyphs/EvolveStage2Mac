@@ -8,7 +8,7 @@ x86_64-w64-mingw32-gcc -O2 -s -shared -o bin/drgate.dll src/drgate.c
 x86_64-w64-mingw32-gcc -O2 -s -mwindows -o bin/drwatch.exe src/drwatch.c
 x86_64-w64-mingw32-gcc -O2 -s -municode -o bin/robocopy.exe src/robocopy.c
 x86_64-w64-mingw32-gcc -O2 -s -mwindows -municode -o bin/PlayEvolve.exe src/playevolve.c
-# for MetalSharp Wine; needs Apple's clang
+# the freeze fix for every setup but CrossOver and GameHub; needs Apple's clang
 mkdir -p metalsharp
 clang -arch x86_64 -mmacosx-version-min=15.0 -O2 -fno-stack-protector -dynamiclib -install_name winefix.dylib -o metalsharp/winefix.dylib src/winefix.c
 codesign -f -s - metalsharp/winefix.dylib

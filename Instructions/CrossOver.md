@@ -42,7 +42,7 @@ If you made it with an earlier version of this repo, run the script again to get
 
 ## Settings
 
-Windows 10 64-bit bottle, Graphics **DXMT**, MSync on, DLSS off, High Resolution Mode off.
+Windows 10 64-bit bottle, Graphics **DXMT**, MSync on, DLSS off, High Resolution Mode off. On the base M4 Mac mini, 1080p on medium settings in the game is very playable.
 
 Graphics backends compared on the base M4 Mac mini, same level, 1920x1200, about three minutes each (on Hotfix-11):
 

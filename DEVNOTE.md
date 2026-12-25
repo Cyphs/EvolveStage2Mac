@@ -3,7 +3,7 @@
 What goes wrong with Modded Evolve Stage 2 under Wine on Apple Silicon Macs, what was found, and what would fix it. Grouped by who can act on it:
 
 - [For the Modded Evolve developers](#for-the-modded-evolve-developers): three problems your side could fix, and the tickets sent from the test machine.
-- [For Wine and wrapper developers](#for-wine-and-wrapper-developers): two bugs in Wine on macOS, with patches, and how other Wine builds behave.
+- [For Wine and wrapper developers](#for-wine-and-wrapper-developers): three bugs in Wine on macOS, with patches, and how other Wine builds behave.
 - [For anyone digging into this themselves](#for-anyone-digging-into-this-themselves): how it was tested, and what to watch out for.
 
 Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 to 27.3, M4 and M5, client 0.2.113 to 0.2.124, Patch-1.3-Hotfix-11 to Hotfix-17.
@@ -77,7 +77,7 @@ Client 0.2.124 (2026-12-24) added DLSS, FSR and frame generation. With CrossOver
 - On D3DMetal `CreateDeviceContextState` returns `E_NOTIMPL`, so `s2txaa_open` returns -102 and nothing crashes. In the game on D3DMetal, FSR was turned on in the main menu and the Practice Range ran for about a minute and a half without a crash, with FSR not running (one session).
 - The workaround here: since v13, `drshim.dll` makes DXMT's `CreateDeviceContextState` return `E_NOTIMPL` too, by replacing its entry in DXMT's device table in memory. It does this when `s2upscale.dll` loads, which in the runs checked was when FSR was turned on, and only if DXMT lacks the second call. `DRSHIM_NOFSRGUARD=1` turns it off.
 - In the game, FSR was turned on in the main menu in two sessions without a crash. In the second, the Practice Range ran for about two minutes with it left on, with two restarts. The client logged `TXAA not opened: ... (no context state); DLSS and FSR cannot run on this PC`.
-- In the small program, the current build stopped the crash on CrossOver's DXMT every time, also with other threads loading DLLs, and with `drshim.dll` loaded after `s2upscale.dll`. It left D3DMetal, CrossOver's DXVK and DXMT 0.81 alone. On MetalSharp Wine the program hung with and without the shim, and on GameHub's Wine it didn't start, so those two are untested. Their DXMT files do contain the call, so the shim should leave them alone. Sikarugir wasn't checked.
+- In the small program, the current build stopped the crash on CrossOver's DXMT every time, also with other threads loading DLLs, and with `drshim.dll` loaded after `s2upscale.dll`. It left D3DMetal, CrossOver's DXVK and DXMT 0.81 alone. On MetalSharp Wine the program hung with and without the shim, and on GameHub's Wine it didn't start, so those two are untested, and it wasn't run on Sikarugir. The DXMT files of all three do contain the call, so the shim should leave them alone.
 - This only stops the crash. The FSR code also uses a Direct3D 12 device and fences that look shared with Direct3D 11. In the same test bottles, `D3D12CreateDevice` failed on DXMT's adapter (`E_NOINTERFACE`), and D3DMetal can't share a Direct3D 11 fence (`E_NOTIMPL`).
 - DXMT 0.81 implements `SwapDeviceContextState`. With 0.81 in a copy of CrossOver 26.3, FSR could be turned on in the main menu without the game closing, and the Practice Range loaded after that (one run). FSR hasn't been seen drawing there: it needs Anti-Aliasing set to TXAA, which it wasn't, and `D3D12CreateDevice` still fails the same way on 0.81. CrossOver's DXVK passes the small program too, but the game hasn't been run on it since FSR was added. This repo doesn't supply a newer DXMT, since it would only stop the crash.
 - The setting is `up.mode` (2 is FSR, 0 is off). The client saves it through its online service, and no local copy was found.
@@ -232,6 +232,8 @@ The freeze can be tested without the game. This follows the description in [Fine
 | FineWine 3.5.2 | all four stuck after 2 s |
 | Wine Staging 11.23 (Gcenx build) | all four stuck after 2 s, or the test ended without a result (3 runs) |
 | Wine Staging 11.23 with `winefix.dylib` loaded | no thread stuck in 20 s (2 runs) |
+| Sikarugir, `WS12WineSikarugir11.0_2` | all four stuck after 2 s (2 runs; a third didn't get that far) |
+| the same with `winefix.dylib` loaded | no thread stuck in 8 s (4 runs) |
 
 With good buffers nothing gets stuck on any of them. A harsher version, which also reads the suspended threads' registers, can hang on a build that has only the freeze fix. That's a separate bug, [in MSync](#a-deadlock-in-msync). The test is `src/fztest.c`.
 
@@ -274,5 +276,5 @@ That was all in CrossOver. The other setups, all on the Mac mini:
 
 - MetalSharp Wine 17.0 (x86_64): about an hour and a half in the Practice Range with 66 restarts and no freeze, once both fixes were in. No online play or other maps.
 - GameHub 0.8.613: one match.
-- Sikarugir: the hunter tutorial. No online play.
+- Sikarugir: the hunter tutorial, before its script added the freeze fix. No online play.
 - Heroic and Wine set up by hand: up to the main menu.

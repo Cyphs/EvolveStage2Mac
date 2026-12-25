@@ -45,6 +45,10 @@ if [ -n "$SETUP" ]; then
   DEST="$C$APP/Programs/Modded Evolve"
   if [ -e "$DEST/ModdedEvolveLauncher.exe" ]; then
     echo "The client is already in the prefix, not unpacking"
+  elif [ -e "$DEST" ]; then
+    echo "There is a client folder without ModdedEvolveLauncher.exe in it, maybe from an install that didn't finish:"
+    echo "  $DEST"
+    echo "Move or delete it, then run this again."; exit 1
   else
     T="$C/drshim-unpack"
     mkdir -p "$T"; cp "$HERE/tools/innoextract.exe" "$T/"; cp "$SETUP" "$T/setup.exe"

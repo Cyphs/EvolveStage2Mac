@@ -10,7 +10,7 @@
    cd EvolveStage2Mac-main
    ```
 
-3. In the same window, run this with the path to your setup file:
+3. In the same window, run this with the path to your setup file. Type it up to the first quote, then drag the setup file into the Terminal window to fill in the path:
 
    ```sh
    ./install/install-metalsharp.sh "/path/to/Modded Evolve setup file.exe"
@@ -24,4 +24,4 @@ If Play does nothing after you pick your name, close the client and open it agai
 
 The freeze fix is included, and MetalSharp's app isn't changed.
 
-To update, run `./install/install-metalsharp.sh` again without the setup file. To uninstall, delete the `modded-evolve` folder, which also deletes the game if the client downloaded it there.
+To update, follow [these steps](../README.md#getting-a-newer-version-of-these-files); the install command is `./install/install-metalsharp.sh` without the setup file. To uninstall, delete the `modded-evolve` folder, which also deletes the game if the client downloaded it there.

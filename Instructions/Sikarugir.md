@@ -11,7 +11,7 @@ If you'd prefer a free alternative to CrossOver, [Sikarugir](https://github.com/
    cd EvolveStage2Mac-main
    ```
 
-**New install:** open the new wrapper, click **Install Software**, then **Choose Setup Executable**, and pick the Modded Evolve setup file. When the setup is done, close the client and click **OK** on the wrapper's "Choose Executable" question. Then run this. You can drag the wrapper into the Terminal window to fill in its path:
+**New install:** open the new wrapper, click **Install Software**, then **Choose Setup Executable**, and pick the Modded Evolve setup file. When the setup is done, close the client and click **OK** on the wrapper's "Choose Executable" question. Then run this with the path to your wrapper. Type it up to the first quote, then drag the wrapper into the Terminal window to fill in the path:
 
 ```sh
 ./install/install-sikarugir.sh "/path/to/Your Wrapper.app"

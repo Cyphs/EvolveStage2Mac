@@ -12,6 +12,8 @@ You need Rosetta (`softwareupdate --install-rosetta`) and three downloads:
 
 DXMT and D3DMetal don't work on stock Wine; they need a Wine built from CrossOver's sources.
 
+Run everything in one Terminal window. The later commands use what the first lines set, so after opening a new window, run the `export WINEPREFIX`, `CX` and `WINE` lines again.
+
 ```
 export WINEPREFIX="$HOME/evolve-prefix"
 CX="/path/to/Wine-Crossover/Contents/Resources/wine/bin/wine64"
