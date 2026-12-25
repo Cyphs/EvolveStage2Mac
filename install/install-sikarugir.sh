@@ -12,6 +12,8 @@
 #   - copies bin/* to C:\drshim in the wrapper
 #   - replaces the wrapper's robocopy.exe with a working one (keeps the old one as robocopy.wine-stub.exe)
 #   - makes the wrapper start C:\drshim\PlayEvolve.bat
+#   - puts metalsharp/winefix.dylib in C:\drshim (the freeze fix, source: src/winefix.c) and has the wrapper load it, with
+#     Sikarugir's own "CLI Custom Commands" setting; left alone if that setting already holds something else
 set -e
 APP="$1"
 [ -n "$APP" ] || { echo "usage: $0 \"/path/to/Wrapper.app\" [--from-crossover \"Bottle Name\"]"; exit 1; }
@@ -66,6 +68,11 @@ if [ "$2" = "--from-crossover" ]; then
   chmod +x "$CMD"
 fi
 
+# Don't take over a wrapper made for something else.
+[ -n "$(find "$C/users/" -maxdepth 6 -name ModdedEvolveLauncher.exe -path '*/Programs/*' 2>/dev/null | head -1)" ] || {
+  echo "The Modded Evolve client isn't in this wrapper: $APP"
+  echo "Install it there first, or add --from-crossover \"Bottle Name\". Nothing was changed."; exit 1; }
+
 mkdir -p "$C/drshim"
 cp "$HERE"/bin/* "$C/drshim/"
 SYS="$C/windows/system32"
@@ -84,6 +91,17 @@ i=0; while [ ! -f "$C/drshim/setup.done" ] && [ $i -lt 90 ]; do sleep 2; i=$((i+
 rm -f "$C/drshim/setup.bat" "$C/drshim/setup.done"
 
 /usr/libexec/PlistBuddy -c 'Set :"Program Name and Path" /drshim/PlayEvolve.bat' "$APP/Contents/Info.plist"
+
+# A new file, so a copy that is loaded somewhere is never changed underneath it.
+cp "$HERE/metalsharp/winefix.dylib" "$C/drshim/winefix.dylib.new"
+mv -f "$C/drshim/winefix.dylib.new" "$C/drshim/winefix.dylib"
+KEY='CLI Custom Commands'
+FIXCMD='F="$WINEPREFIX/drive_c/drshim/winefix.dylib"; [ -f "$F" ] && export DYLD_INSERT_LIBRARIES="$F"'
+OLD="$(/usr/libexec/PlistBuddy -c "Print :\"$KEY\"" "$APP/Contents/Info.plist" 2>/dev/null || true)"
+case "$OLD" in
+  ""|"$FIXCMD") plutil -replace "$KEY" -string "$FIXCMD" "$APP/Contents/Info.plist"; echo "Freeze fix added" ;;
+  *) echo "The wrapper already has its own custom commands, so the freeze fix wasn't added." ;;
+esac
 
 echo "Installed into $C/drshim"
 # A wrapper filled from CrossOver earlier has to keep using its .command, also when this is run again without --from-crossover.
