@@ -1,8 +1,14 @@
 # CrossOver
 
 1. Set up Modded Evolve in a CrossOver bottle the normal way.
-2. Download this repo (green **Code** button, **Download ZIP**) and unzip it.
-3. Open Terminal in the unzipped folder and run, with your bottle's name:
+2. Open Terminal and download this repo. It goes into `EvolveStage2Mac-main` in your home folder:
+
+   ```sh
+   curl -L https://github.com/Cyphs/EvolveStage2Mac/archive/refs/heads/main.tar.gz | tar xz
+   cd EvolveStage2Mac-main
+   ```
+
+3. In the same window, run this with your bottle's name:
 
    ```sh
    ./install/install-crossover.sh "Your Bottle Name"
@@ -20,7 +26,7 @@ If macOS asks whether the launcher may run in the background, choose **Allow**; 
 The game can freeze (picture stops, music keeps playing), most often seen in the Practice Range, because of a bug in CrossOver's Wine. This makes a patched copy of CrossOver that fixes it. Your normal CrossOver isn't changed, and both use the same bottles. Only for CrossOver 26.3.0.39832; the script checks and refuses any other version.
 
 1. Quit CrossOver.
-2. In Terminal, in the repo folder:
+2. In Terminal, in the `EvolveStage2Mac-main` folder (`cd ~/EvolveStage2Mac-main`):
 
    ```sh
    ./install/install-crossover-fix.sh

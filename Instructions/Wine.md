@@ -20,15 +20,17 @@ WINE="/path/to/Wine Staging.app/Contents/Resources/wine/bin/wine"
 "$CX" "/path/to/Modded Evolve setup file.exe"
 ```
 
-Install, close the client if it opens, then from this repo's folder:
+Install, close the client if it opens, then download this repo and run the script:
 
 ```
+curl -L https://github.com/Cyphs/EvolveStage2Mac/archive/refs/heads/main.tar.gz | tar xz
+cd EvolveStage2Mac-main
 "$(dirname "$CX")/wineserver" -w
 "$WINE" wineboot -u
 ./install/install-prefix.sh "$WINEPREFIX" "$WINE" "/path/to/dxvk/x64"
 ```
 
-The first line waits until the first Wine has fully closed. To update this repo's files later, set `WINEPREFIX` and `WINE` again and run only the last line. Start the client with this every time:
+The `wineserver` line waits until the first Wine has fully closed. To update this repo's files later, follow [these steps](../README.md#getting-a-newer-version-of-these-files). For the install command, set `WINEPREFIX` and `WINE` again and run only the last line. Start the client with this every time:
 
 ```
 DYLD_INSERT_LIBRARIES="$WINEPREFIX/drive_c/drshim/winefix.dylib" "$WINE" cmd /c 'C:\drshim\PlayEvolve.bat'
@@ -43,6 +45,8 @@ DYLD_INSERT_LIBRARIES="$WINEPREFIX/drive_c/drshim/winefix.dylib" "$WINE" cmd /c 
 ```
 export WINEPREFIX="$HOME/evolve-prefix"
 WINE="/path/to/Wine Staging.app/Contents/Resources/wine/bin/wine"
+curl -L https://github.com/Cyphs/EvolveStage2Mac/archive/refs/heads/main.tar.gz | tar xz
+cd EvolveStage2Mac-main
 ./install/install-prefix.sh "$WINEPREFIX" "$WINE" "/path/to/dxvk/x64" "/path/to/Modded Evolve setup file.exe"
 DYLD_INSERT_LIBRARIES="$WINEPREFIX/drive_c/drshim/winefix.dylib" "$WINE" cmd /c 'C:\drshim\PlayEvolve.bat'
 ```

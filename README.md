@@ -30,11 +30,18 @@ Freezes, checking it loaded, PlayStation controllers, the Test Environment clien
 The client doesn't update the files from this repo. When there's a new version here:
 
 1. Close the game and the client.
-2. [Download this repo](https://github.com/Cyphs/EvolveStage2Mac/archive/refs/heads/main.zip) again and unzip it.
-3. Open Terminal in the new folder and run the install command from your setup's page again, without the setup file. On Sikarugir, also leave out `--from-crossover` and the bottle name.
+2. Open Terminal and download it again, over the old copy:
+
+   ```sh
+   cd ~
+   curl -L https://github.com/Cyphs/EvolveStage2Mac/archive/refs/heads/main.tar.gz | tar xz
+   cd EvolveStage2Mac-main
+   ```
+
+3. Run the install command from your setup's page again, without the setup file. On Sikarugir, also leave out `--from-crossover` and the bottle name.
 4. Start the game the same way as before.
 
-GameHub has no install command. Replace the `bin` folder inside the old folder with the new `bin`.
+GameHub has no install command. [Download the ZIP](https://github.com/Cyphs/EvolveStage2Mac/archive/refs/heads/main.zip) and replace the `bin` folder inside the old folder with the new `bin`.
 
 Your game and settings stay as they are. The separate CrossOver freeze fix only needs its script run again if you made it before v0.8.
 

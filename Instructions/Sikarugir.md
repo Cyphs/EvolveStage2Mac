@@ -4,7 +4,12 @@ If you'd prefer a free alternative to CrossOver, [Sikarugir](https://github.com/
 
 1. Install Sikarugir Creator as its README describes.
 2. In Sikarugir Creator, download the template and the engine `WS12WineSikarugir11.0_2`, then click **Create**.
-3. Download this repo and open Terminal in its folder.
+3. Open Terminal and download this repo. Run the commands below in the same window:
+
+   ```sh
+   curl -L https://github.com/Cyphs/EvolveStage2Mac/archive/refs/heads/main.tar.gz | tar xz
+   cd EvolveStage2Mac-main
+   ```
 
 **New install:** open the new wrapper, click **Install Software**, then **Choose Setup Executable**, and pick the Modded Evolve setup file. When the setup is done, close the client and click **OK** on the wrapper's "Choose Executable" question. Then run
 

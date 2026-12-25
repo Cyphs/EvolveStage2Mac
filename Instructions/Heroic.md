@@ -8,9 +8,11 @@ Checked up to the game's main menu. A match and online play have not been run th
 2. **Library**, **Add Game**. Title: `Modded Evolve`.
 3. **Show Wine settings**. Wine version: **Wine Crossover**. Leave the WinePrefix as it is (`~/Games/Heroic/Prefixes/Modded Evolve`).
 4. **Run Installer First**, choose the Modded Evolve setup file, install, then close the client when it opens.
-5. Download this repo (Code, Download ZIP), open Terminal in the unzipped folder and run:
+5. Open Terminal and run:
 
    ```
+   curl -L https://github.com/Cyphs/EvolveStage2Mac/archive/refs/heads/main.tar.gz | tar xz
+   cd EvolveStage2Mac-main
    ./install/install-prefix.sh "$HOME/Games/Heroic/Prefixes/Modded Evolve"
    ```
 
@@ -23,9 +25,11 @@ Checked up to the game's main menu. A match and online play have not been run th
 `install-prefix.sh` can unpack the setup itself, so Wine-Crossover isn't needed.
 
 1. **Wine Manager**: install **Wine-Staging-macOS-latest**.
-2. Download this repo, open Terminal in its folder and run this with the path to your setup file:
+2. Open Terminal and run this with the path to your setup file:
 
    ```
+   curl -L https://github.com/Cyphs/EvolveStage2Mac/archive/refs/heads/main.tar.gz | tar xz
+   cd EvolveStage2Mac-main
    ./install/install-prefix.sh "$HOME/Games/Heroic/Prefixes/Modded Evolve" "/path/to/Modded Evolve setup file.exe"
    ```
 

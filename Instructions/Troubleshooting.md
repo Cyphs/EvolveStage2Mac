@@ -10,6 +10,12 @@ Client 0.2.124 added DLSS, FSR and frame generation. In CrossOver with DXMT, tur
 
 Without the new file, the game remembers the choice but still gets to the main menu. From there, go to the options, then the graphics settings, turn the upscaler off and apply, before loading a level. [What goes wrong](../DEVNOTE.md#fsr-closes-the-game).
 
+## macOS blocks winefix.dylib
+
+This happens if you downloaded the repo with a browser. The file is the freeze fix, and it isn't signed with an Apple developer account. Wine then doesn't start, or the install script says this Wine can't load the fix.
+
+Click **Done** on the message, download the repo with the Terminal command from your setup's page instead, and run the install command again. Allowing the file under System Settings › Privacy & Security also works.
+
 ## Checking it loaded
 
 Log files appear in `C:\drshim`:

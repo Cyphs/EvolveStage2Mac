@@ -3,8 +3,14 @@
 [MetalSharp Wine](https://github.com/metalsharp/MetalSharp-Wine) is free. Use its x86_64 app; the arm64 one isn't supported yet. Written for version 17.0, and only played in the Practice Range so far, on a base M4 Mac mini.
 
 1. Download the x86_64 zip from its [latest release](https://github.com/metalsharp/MetalSharp-Wine/releases/latest), unzip it and put the app in **Applications**. It needs Rosetta (`softwareupdate --install-rosetta`).
-2. Download this repo (Code, Download ZIP) and unzip it.
-3. Open Terminal in the unzipped folder and run this with the path to your setup file:
+2. Open Terminal and download this repo. It goes into `EvolveStage2Mac-main` in your home folder:
+
+   ```sh
+   curl -L https://github.com/Cyphs/EvolveStage2Mac/archive/refs/heads/main.tar.gz | tar xz
+   cd EvolveStage2Mac-main
+   ```
+
+3. In the same window, run this with the path to your setup file:
 
    ```sh
    ./install/install-metalsharp.sh "/path/to/Modded Evolve setup file.exe"
