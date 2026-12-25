@@ -20,7 +20,7 @@
 
 If you already have the game, choose its folder in the client. Your Mac's files are on the `Z:` drive. The first Play after that takes longer because the client checks the whole game.
 
-If Play does nothing after you pick your name, close the client and open it again.
+If Play does nothing after you pick your name, close the client and open it again ([why](Troubleshooting.md#play-does-nothing-on-the-first-run)).
 
 The freeze fix is included, and MetalSharp's app isn't changed.
 

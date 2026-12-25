@@ -82,6 +82,14 @@ Client 0.2.124 (2026-12-24) added DLSS, FSR and frame generation. With CrossOver
 - DXMT 0.81 implements `SwapDeviceContextState`. With 0.81 in a copy of CrossOver 26.3, FSR could be turned on in the main menu without the game closing, and the Practice Range loaded after that (one run). FSR hasn't been seen drawing there: it needs Anti-Aliasing set to TXAA, which it wasn't, and `D3D12CreateDevice` still fails the same way on 0.81. CrossOver's DXVK passes the small program too, but the game hasn't been run on it since FSR was added. This repo doesn't supply a newer DXMT, since it would only stop the crash.
 - The setting is `up.mode` (2 is FSR, 0 is off). The client saves it through its online service, and no local copy was found.
 
+### The client can ask for the name twice
+
+On a new setup the client can show the name prompt twice. When the second one is saved after the first has gone through, the log says `NAME_CHANGED_AFTER_REFUSAL - restart required`, and Play does nothing until the client is restarted. The client doesn't tell the player that.
+
+- It isn't limited to one setup. The logs we kept show it on MetalSharp Wine with client 0.2.120 and 0.2.124: the name was saved twice in all three first runs, and two of them ended with that line. The one first run logged in CrossOver, with 0.2.113, asked once.
+- The cause isn't known. The client asks at startup (`NAME_REQUIRED`), and the relay turns the player away for having no name in the same second (`RELAY_PASS outcome=name-refused`), so each might open a prompt. But the CrossOver run logged both lines too and asked once.
+- It happens inside the client, so the repo only documents the restart.
+
 ### The Wine freeze
 
 Sessions that loaded the Practice Range kept freezing, on restarts, Esc and alt-tab: the picture stops, the audio keeps going. It's a bug in Wine on macOS, explained under [For Wine and wrapper developers](#the-freeze-longjmp-on-macos-unblocks-signals-in-every-thread), and it also happens under Sikarugir. Nothing in the cause is specific to the range; my guess is that the range just sets it off most often, so it could show up elsewhere. Tutorials and solo modes haven't frozen since `drgate` was added, though that's a few hours of play, not proof.

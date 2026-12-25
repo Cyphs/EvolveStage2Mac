@@ -10,11 +10,15 @@ Client 0.2.124 added DLSS, FSR and frame generation. In CrossOver with DXMT, tur
 
 Without the new file, the game remembers the choice but still gets to the main menu. From there, go to the options, then the graphics settings, turn the upscaler off and apply, before loading a level. [What goes wrong](../DEVNOTE.md#fsr-closes-the-game).
 
+## Play does nothing on the first run
+
+The first time, the client can ask for your name twice. After that, Play may do nothing, and the client doesn't say why. Close the client and start it again the way your setup's page says, then press Play. This can happen with any setup.
+
 ## macOS blocks winefix.dylib
 
-This happens if you downloaded the repo with a browser. The file is the freeze fix, and it isn't signed with an Apple developer account. Wine then doesn't start, or the install script says this Wine can't load the fix.
+This happens if you downloaded the repo with a browser. The file is the freeze fix, and it isn't signed with an Apple developer account. Wine then doesn't start ("wine quit unexpectedly"), or the install script says this Wine can't load the fix.
 
-Click **Done** on the message, download the repo with the Terminal command from your setup's page instead, and run the install command again. Allowing the file under System Settings › Privacy & Security also works.
+There can be several messages. Click **Done** on each one about `winefix.dylib` first, because the file stays blocked while one is open, and **Ignore** on "wine quit unexpectedly". Then download the repo with the Terminal command from your setup's page and run the install command again. Allowing the file under System Settings › Privacy & Security only counts for that copy, so macOS asks again after the next browser download.
 
 ## Checking it loaded
 
