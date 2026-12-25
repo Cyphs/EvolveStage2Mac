@@ -10,6 +10,8 @@ TLDR:
 
 Unofficial and AI-assisted. I'm not on the Modded Evolve team. Nothing in the game or the mod is modified, patched or decrypted. Use at your own risk.
 
+**Modded Evolve isn't officially supported on macOS. Please don't send its team tickets or logs for crashes or other problems on a Mac.** Report them in this repo's [GitHub issues](https://github.com/Cyphs/EvolveStage2Mac/issues), in the [Discord thread](https://discord.com/channels/1383735208045445160/1575945749521498153/1583743694799118486) or in a DM to InternalErrorX on Discord. Say which install method you used and its version (for example CrossOver 26.3), your Mac and your macOS version.
+
 ## Install
 
 Pick the one you use. If you don't have any yet, CrossOver is the most tested, and Sikarugir and MetalSharp Wine are free and include the freeze fix.

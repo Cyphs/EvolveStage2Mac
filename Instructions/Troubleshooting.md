@@ -29,7 +29,7 @@ Log files appear in `C:\drshim` (in GameHub, in the `bin` folder):
 
 On MetalSharp Wine, `play.log` in the `modded-evolve` folder gets `winefix: loaded` lines when the freeze fix is in. Wine started from Terminal prints them there.
 
-If something goes wrong, those two files and `drgate.log` are what to attach to a report.
+If something goes wrong, those two files and `drgate.log` are what to attach to a report. [Where to report, and what to include](../README.md#evolvestage2mac); please don't send tickets or logs to the Modded Evolve team.
 
 ## PlayStation controllers
 
