@@ -18,6 +18,15 @@ This started with client 0.2.124 and is fixed in the current `drshim.dll`. [Get 
 
 Also fixed in the current `drshim.dll`, so [get the new version](../README.md#getting-a-newer-version-of-these-files). It could happen at other times too. [What goes wrong](../DEVNOTE.md#writeprocessmemory-makes-the-page-unreadable-for-a-moment).
 
+## Game still crashes
+
+1. [Get the newest files](../README.md#getting-a-newer-version-of-these-files), then start the game once. The first line of `drshim.log` ([where it is](#checking-it-loaded)) should say `drshim v16` or higher. An older number means the update didn't reach the game.
+2. Close the game, the client and the wrapper app completely, and start again. Leave DLSS, FSR and frame generation off.
+3. If it crashes again, [gather the logs](#checking-it-loaded) before starting the game again, because `drshim.log` only keeps the last two runs.
+4. [Report it](../README.md#evolvestage2mac) with the zip, the time it happened and what you were doing, for example "changed to windowed mode in the monster tutorial". Say if it happens every time.
+
+The client may send its own crash ticket when the game closes. You don't need to do anything with it.
+
 ## "Unsupported video card detected"
 
 If the box says `vendor id = 0x0000`, Wine has lost track of your screen. Close the game, the client and the wrapper app completely, then start again. Seen in Sikarugir with two screens, after changing the resolution.

@@ -16,7 +16,7 @@ Three things stop Stage 2 from being playable under CrossOver on Apple Silicon. 
 
 - TICKET-24WGCV (`80000004 @ Evolve.exe+0x3b9c000`): caused by an experimental build of the shim that let one of its own single-step exceptions reach the game. Not yours. Sorry for the noise.
 - TICKET-XNV5Y7 and TICKET-TQ9M4E (`exit-code 1`): a frozen game closed by hand while your client was still open. Ignore.
-- TICKET-3FEWE8 (`exit-code -2147483391`, i.e. 0x80000101 raised from native code on the main thread two seconds after joining the Practice Range): happened once; Wine's message was not recorded.
+- TICKET-3FEWE8 (`exit-code -2147483391`, i.e. 0x80000101 raised from native code on the main thread two seconds after joining the Practice Range): happened once and still unexplained. Wine's message was not recorded, and it isn't the kind of error the next ones gave.
 - TICKET-A3S8DD (`c0000005 @ Evolve.exe+0xe07800`): seven minutes into the Practice Range, as the game lost focus. Same cause as the next four; it read `0x1428d70c0`.
 - TICKET-5HFKG3, TICKET-RNT6E5 (both `c0000005 @ Evolve.exe+0x2eb700`), TICKET-GAQZX6 and TICKET-ZANFJF (both `c0000005 @ Evolve.exe+0x26d...`): not yours. A read of the game's own `.data` failed on the page at `0x1428d7000`, because Wine makes a page unreadable for a moment while something writes to it ([explained below](#writeprocessmemory-makes-the-page-unreadable-for-a-moment)). The dumps show reads of `0x1428d707c` at `Evolve.exe+0x2eb787`, `0x1428d7018` at `+0x26d782` and `0x1428d701c` at `+0x26d54e`. Worked around in the shim since v16.
 - TICKET-QYQ5RX (`exit-code 1`): closed by hand while testing. Ignore.
@@ -181,7 +181,7 @@ I haven't seen it freeze Evolve: none of the saved samples of a frozen game show
 
 When a program writes to its own data with `WriteProcessMemory`, most of the Wine builds tried here set the whole page to no access while they copy. A thread that reads the page in that moment gets an access violation. As far as I know, Windows doesn't do this (not tested).
 
-Evolve writes this way to a page of its `.data` that other threads read, so now and then it closes with `c0000005` there. It was seen in CrossOver and Sikarugir, several times within seconds of changing the resolution or window mode. Why that makes it more likely isn't known.
+Evolve writes this way to a page of its `.data` that other threads read, so now and then it closes with `c0000005` there. It was seen in CrossOver and Sikarugir, several times within seconds of changing the resolution or window mode, but also in the middle of a level. My guess is that it's only timing: the write and the read have to meet, and a display change shifts when things run.
 
 `src/writetest.c` shows it without the game: one thread writes, three read, for 4 seconds.
 
@@ -195,7 +195,12 @@ Evolve writes this way to a page of its `.data` that other threads read, so now 
 
 Wine Staging doesn't have the problem. Whether that comes from the newer Wine or from Staging's own patches isn't checked.
 
-Since v16 the shim does two things. Small writes by the game to its own plain data are copied directly, so the page stays readable. If a read still fails on a closed page of `Evolve.exe`, the shim waits up to 200 ms for it to open and tries again; a real fault still reaches the game. That second part is what caught it in the game: `false fault: reading 1428d7018 at 14026d782, page was closed for a moment, trying again` in `drshim.log`, and the session went on for more than half an hour. `DRSHIM_NOWRITEFIX=1` and `DRSHIM_NOFALSEFIX=1` turn them off. With only the second part on, the test program still loses reads, because it writes without a pause.
+Since v16 the shim does two things. Small writes by the game to its own plain data are copied directly, so the page stays readable. If a read still fails on a closed page of `Evolve.exe`, the shim waits up to 200 ms for it to open and tries again; a real fault still reaches the game. That second part is what caught it in the game: `false fault: reading 1428d7018 at 14026d782, page was closed for a moment, trying again` in `drshim.log`, and the session went on for more than half an hour. On MetalSharp Wine it caught one in the monster tutorial, ten seconds after evolving and six minutes after the last pause menu, and the game went on. `DRSHIM_NOWRITEFIX=1` and `DRSHIM_NOFALSEFIX=1` turn them off. With only the second part on, the test program still loses reads, because it writes without a pause.
+
+### Crashes still unexplained
+
+- `c0000005` at `Evolve.exe+0xced720`, reading `0x57`: reported once, in Sikarugir, in the monster tutorial as the rock throw objective appeared. That address looks like a missing object, not a closed page, so v16 wouldn't stop it. The same step went fine in the other sessions so far.
+- TICKET-3FEWE8, [above](#tickets-sent-from-the-test-machine).
 
 ### Debug registers under Rosetta
 
@@ -313,8 +318,8 @@ Several full online matches with other players were played to the end, and exclu
 
 That was all in CrossOver. The other setups, all on the Mac mini:
 
-- MetalSharp Wine 17.0 (x86_64): about an hour and a half in the Practice Range with 66 restarts and no freeze, once both fixes were in. No online play or other maps.
+- MetalSharp Wine 17.0 (x86_64): about an hour and a half in the Practice Range with 66 restarts and no freeze, once both fixes were in, and the monster tutorial up to stage 3. No online play.
 - GameHub 0.8.613: one match.
 - Sikarugir: the hunter tutorial, the monster tutorial up to the hunting part, and the Practice Range. No online play.
-- `drshim.dll` v16: a 41-minute session in CrossOver with dozens of resolution and window mode changes, and one of about 40 minutes in Sikarugir, both without a crash. On MetalSharp Wine only the test programs were run with it. GameHub, Heroic and Wine set up by hand haven't been tried with it.
+- `drshim.dll` v16: a 41-minute session in CrossOver with dozens of resolution and window mode changes, and one of about 40 minutes in Sikarugir, both without a crash. On MetalSharp Wine, the monster tutorial for 15 minutes, with one failed read caught. On Heroic's Wine Staging only the test programs were run with it. GameHub hasn't been tried with it.
 - Heroic and Wine set up by hand: up to the main menu.
