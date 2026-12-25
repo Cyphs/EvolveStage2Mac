@@ -11,15 +11,22 @@ If you'd prefer a free alternative to CrossOver, [Sikarugir](https://github.com/
    cd EvolveStage2Mac-main
    ```
 
-**New install:** open the new wrapper, click **Install Software**, then **Choose Setup Executable**, and pick the Modded Evolve setup file. When the setup is done, close the client and click **OK** on the wrapper's "Choose Executable" question. Then run this with the path to your wrapper. Type it up to the first quote, then drag the wrapper into the Terminal window to fill in the path:
+**New install:** open the new wrapper, click **Install Software**, then **Choose Setup Executable**, and pick the Modded Evolve setup file. When the setup is done, close the client and click **OK** on the wrapper's "Choose Executable" question. Then, in the Terminal window:
 
-```sh
-./install/install-sikarugir.sh "/path/to/Your Wrapper.app"
-```
+1. Type `./install/install-sikarugir.sh` and a space. Don't press Return yet.
+2. Drag the wrapper app from Finder onto the Terminal window. That fills in its location, so the line looks something like this, with your own folder and app name:
 
-and open the wrapper app to play. If the wrapper doesn't open again right after you close the client, give it a moment.
+   ```sh
+   ./install/install-sikarugir.sh /Users/yourname/Applications/Sikarugir/Evolve.app
+   ```
 
-**Coming from CrossOver:** leave the wrapper empty and run
+3. Press Return. It can take a minute or so, and says "Freeze fix added" when that part is in.
+
+If you type the location yourself, put a `\` before each space in it, like `Modded\ Evolve.app`.
+
+Open the wrapper app to play. If the wrapper doesn't open again right after you close the client, give it a moment.
+
+**Coming from CrossOver:** leave the wrapper empty and run this. You can drag the wrapper in here too, in place of the quoted path:
 
 ```sh
 ./install/install-sikarugir.sh "/path/to/Your Wrapper.app" --from-crossover "Your Bottle Name"
