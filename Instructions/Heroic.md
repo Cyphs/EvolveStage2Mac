@@ -25,16 +25,28 @@ Checked up to the game's main menu. A match and online play have not been run th
 `install-prefix.sh` can unpack the setup itself, so Wine-Crossover isn't needed.
 
 1. **Wine Manager**: install **Wine-Staging-macOS-latest**.
-2. Open Terminal and run this with the path to your setup file. For the last line, type it up to the setup file's first quote, then drag the file into the Terminal window to fill in the path:
+2. Open Terminal and run:
 
-   ```
+   ```sh
    curl -L https://github.com/Cyphs/EvolveStage2Mac/archive/refs/heads/main.tar.gz | tar xz
    cd EvolveStage2Mac-main
-   ./install/install-prefix.sh "$HOME/Games/Heroic/Prefixes/Modded Evolve" "/path/to/Modded Evolve setup file.exe"
    ```
 
-3. In Heroic, **Add Game**. Title: `Modded Evolve`. Under **Show Wine settings**, Wine version: **Wine Staging** (not the DXMT one). **Select Executable**: `drive_c/drshim/PlayEvolve.bat` inside that prefix folder; in the file window, click **Show Options** and set **Format** to **Scripts**. **Finish**.
-4. Press Play.
+3. In the same window, paste this and type a space after it. Don't press Return yet.
+
+   ```sh
+   ./install/install-prefix.sh "$HOME/Games/Heroic/Prefixes/Modded Evolve"
+   ```
+
+4. Drag the Modded Evolve setup file from Finder onto the Terminal window. That fills in its location, so the line looks something like this, with your own folder and file name:
+
+   ```sh
+   ./install/install-prefix.sh "$HOME/Games/Heroic/Prefixes/Modded Evolve" /Users/yourname/Downloads/ModdedEvolveClient-Setup.exe
+   ```
+
+5. Press Return and wait until it says "Next: start the client".
+6. In Heroic, **Add Game**. Title: `Modded Evolve`. Under **Show Wine settings**, Wine version: **Wine Staging** (not the DXMT one). **Select Executable**: `drive_c/drshim/PlayEvolve.bat` inside that prefix folder; in the file window, click **Show Options** and set **Format** to **Scripts**. **Finish**.
+7. Press Play.
 
 If Play does nothing the first time, quit Heroic and open it again. That goes for both ways.
 

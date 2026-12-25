@@ -10,13 +10,15 @@
    cd EvolveStage2Mac-main
    ```
 
-3. In the same window, run this with the path to your setup file. Type it up to the first quote, then drag the setup file into the Terminal window to fill in the path:
+3. In the same window, type `./install/install-metalsharp.sh` and a space. Don't press Return yet.
+4. Drag the Modded Evolve setup file from Finder onto the Terminal window. That fills in its location, so the line looks something like this, with your own folder and file name:
 
    ```sh
-   ./install/install-metalsharp.sh "/path/to/Modded Evolve setup file.exe"
+   ./install/install-metalsharp.sh /Users/yourname/Downloads/ModdedEvolveClient-Setup.exe
    ```
 
-4. In your home folder, open `Games/modded-evolve` and double-click `Play Modded Evolve.command`. The client can take a minute or two to show. Start it this way every time.
+5. Press Return and wait until it says "Done". It can take a minute or two.
+6. In your home folder, open `Games/modded-evolve` and double-click `Play Modded Evolve.command`. The client can take a minute or two to show. Start it this way every time.
 
 If you already have the game, choose its folder in the client. Your Mac's files are on the `Z:` drive. The first Play after that takes longer because the client checks the whole game.
 
