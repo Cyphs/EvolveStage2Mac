@@ -1,4 +1,4 @@
-// drshim v13: x86 hardware execute breakpoints for programs running under Wine on Rosetta 2 (CrossOver on
+// drshim v14: x86 hardware execute breakpoints for programs running under Wine on Rosetta 2 (CrossOver on
 // Apple Silicon), where debug registers do not exist. Loaded into the game process. No code bytes are modified.
 //
 // Debug registers: NtSetContextThread / NtGetContextThread / NtContinue are hooked and keep a per-thread shadow of
@@ -19,7 +19,9 @@
 // FSR guard: see "FSR guard" below. It only acts in a game that loads s2upscale.dll on a DXMT without
 // SwapDeviceContextState.
 //
-// Environment switches, for testing: DRSHIM_NOFSRGUARD, DRSHIM_NOBLOCKS, DRSHIM_NOCACHERET, DRSHIM_FASTRET, DRSHIM_NOGATE,
+// Memory pages: see "Pages in memory" below. It only acts on a Wine that reports every page as not in memory.
+//
+// Environment switches, for testing: DRSHIM_NOWSFIX, DRSHIM_NOFSRGUARD, DRSHIM_NOBLOCKS, DRSHIM_NOCACHERET, DRSHIM_FASTRET, DRSHIM_NOGATE,
 // DRSHIM_STRESS (suspend the owner ~150 times a second), DRSHIM_STRESS2 (FlushProcessWriteBuffers likewise).
 // Build: x86_64-w64-mingw32-gcc -O2 -shared -o drshim.dll drshim.c
 // Log: drshim.log next to the DLL, started fresh on every load; the previous one is kept as drshim.prev.log.
@@ -651,10 +653,27 @@ static void fsr_init(void) { static PVOID ck; if (GetEnvironmentVariableA("DRSHI
     pLdrReg reg = (pLdrReg)(void*)GetProcAddress(GetModuleHandleA("ntdll.dll"), "LdrRegisterDllNotification");
     if (!reg || reg(0, fsr_loaded, NULL, &ck) < 0) L("FSR guard: this Wine does not report loaded DLLs, turning on FSR may close the game");
     else if (GetModuleHandleA("s2upscale.dll")) fsr_guard(); }
+/* Pages in memory: a program can ask which of its pages are in physical memory (QueryWorkingSetEx). Wine reads that from
+   /proc/self/pagemap, which macOS does not have, and most builds then answer "none" and report success. Since client 0.2.124 the
+   client's stage helper skips such pages when it looks for the game's settings, finds nothing, and the main menu stays at "Checking your
+   account". If a page that was just written is reported as not in memory, the question is refused instead, and the helper reads
+   the memory directly, as it did before 0.2.124. */
+typedef NTSTATUS (NTAPI *pQvm)(HANDLE, LPCVOID, ULONG, PVOID, SIZE_T, SIZE_T *); static pQvm oQvm; static volatile LONG nws;
+static NTSTATUS NTAPI hQvm(HANDLE p, LPCVOID a, ULONG cls, PVOID buf, SIZE_T len, SIZE_T *ret) {
+    if (cls != 4 /* MemoryWorkingSetExInformation */) return oQvm(p, a, cls, buf, len, ret);
+    if (InterlockedIncrement(&nws) == 1) L("page check: first question refused, the program has to read the memory itself");
+    return (NTSTATUS)0xC0000003; /* STATUS_INVALID_INFO_CLASS */ }
+static void ws_init(void) { if (GetEnvironmentVariableA("DRSHIM_NOWSFIX", NULL, 0)) { L("page check fix off (DRSHIM_NOWSFIX)"); return; }
+    pQvm q = (pQvm)(void*)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQueryVirtualMemory"); struct { PVOID va; ULONG_PTR attr; } w = {0};
+    volatile char *t = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE); if (!q || !t) return;
+    *t = 1; w.va = (PVOID)t; NTSTATUS st = q(GetCurrentProcess(), NULL, 4, &w, sizeof w, NULL); VirtualFree((PVOID)t, 0, MEM_RELEASE);
+    if (st < 0 || (w.attr & 1)) { L("page check: this Wine %s, left alone", st < 0 ? "refuses it" : "answers correctly"); return; }
+    oQvm = (pQvm)(tramp + 512); if (!hook("NtQueryVirtualMemory", hQvm, tramp + 512)) { L("page check: NtQueryVirtualMemory is not hooked, the account check may not finish"); return; }
+    L("page check: this Wine reports every page as not in memory, refusing the question instead"); }
 BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) { (void)r;
     if (why == DLL_PROCESS_ATTACH) { DisableThreadLibraryCalls(h); static int once; if (once++) return TRUE;
         { char lp[MAX_PATH]; DWORD n = GetModuleFileNameA(h, lp, sizeof lp - 8); char *dot = n ? strrchr(lp, '.') : NULL; if (dot) { strcpy(dot, ".log"); char pv[MAX_PATH + 8]; memcpy(pv, lp, dot - lp); strcpy(pv + (dot - lp), ".prev.log"); MoveFileExA(lp, pv, MOVEFILE_REPLACE_EXISTING); lg = fopen(lp, "w"); } } /* log sits next to the DLL */ char exe[MAX_PATH]; GetModuleFileNameA(NULL, exe, sizeof exe);
-        { const char *nm = strrchr(exe, '\\'); L("drshim v13 attached to %s pid=%lu", nm ? nm + 1 : exe, GetCurrentProcessId()); } sg_init();   /* name only: the folder can hold a user name, and people share this log */
+        { const char *nm = strrchr(exe, '\\'); L("drshim v14 attached to %s pid=%lu", nm ? nm + 1 : exe, GetCurrentProcessId()); } sg_init();   /* name only: the folder can hold a user name, and people share this log */
         tramp = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
         if (!tramp || !hookable("NtContinue") || !hookable("NtSetContextThread") || !hookable("NtGetContextThread") || !hookable("KiUserExceptionDispatcher")) {
             L("ntdll is not in the form this was written for: nothing installed, the program runs as if drshim were not loaded"); return TRUE; }
@@ -670,7 +689,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) { (void)r;
         CreateThread(NULL, 0, sampler, NULL, 0, NULL);
 #endif
         oTerm = (pTerm)(tramp + 192); if (!hook("NtTerminateThread", hTerm, tramp + 192)) oTerm = NULL;
-        fsr_init();
+        fsr_init(); ws_init();
         if (GetEnvironmentVariableA("DRSHIM_NOGATE", NULL, 0)) { gate_on = 0; L("gate off (DRSHIM_NOGATE)"); }
         oSusp = (pSusp)(tramp + 320); if (!hook("NtSuspendThread", hSusp, tramp + 320)) { oSusp = NULL; L("NtSuspendThread is not hooked"); }
         oFlush = (pFlush)(tramp + 384); if (!hook("NtFlushProcessWriteBuffers", hFlush, tramp + 384)) { oFlush = NULL; L("NtFlushProcessWriteBuffers is not hooked"); }
