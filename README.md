@@ -30,6 +30,7 @@ Freezes, crashes, checking it loaded, PlayStation controllers, the Test Environm
 ## Limits
 
 - You may still get freezes or crashes. The files from December 25, 2026 fix one crash that could happen at any time, often after changing the resolution or window mode. If the game still closes, [do this](Instructions/Troubleshooting.md#game-still-crashes). The freeze fix isn't included for GameHub yet ([details](DEVNOTE.md#the-wine-freeze)). Everything else works there.
+- After 10 to 15 minutes the game can stutter for about half a second every few minutes. There's an optional [test version](Instructions/Troubleshooting.md#short-stutters-every-few-minutes) that makes this rarer.
 - Leave DLSS, FSR and frame generation off in the game's options (new in client 0.2.124). FSR doesn't work in CrossOver, and with older copies of these files it closes the game ([what to do](Instructions/Troubleshooting.md#game-closes-after-turning-on-fsr)). The other two haven't been tried.
 - This depends on Rosetta 2, which Apple is cutting back after macOS 27. Native ARM versions of Wine aren't supported yet ([what was tried](DEVNOTE.md#native-arm-wine)).
 

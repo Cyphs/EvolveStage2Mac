@@ -109,6 +109,25 @@ Sessions that loaded the Practice Range kept freezing, on restarts, Esc and alt-
 - What sets it off is a fault inside one of Wine's guarded system calls, about 1,800 a second in one traced range session, almost all from one thread. I don't know which code makes those calls; it could be the game, your hook DLL in the game, or my DLLs. A guess: reads of the process's own memory through `ReadProcessMemory` at unmapped addresses.
 - The fix changes CrossOver's own `ntdll.so`, so it can't ship as a mod file. FineWine includes it ([#208](https://github.com/stoicswe/FineWine/pull/208)); MacGameFix won't ship it for 26.3 ([#430](https://github.com/MathiasKowoll/MacGameFix/issues/430)).
 
+### Short stutters every few minutes
+
+Pauses of about half a second, a few minutes apart, that start once the game has been open for a while. They come when Rosetta clears its memory for translated code.
+
+- Every execute fault on a non-executable page, which is how `drshim.dll` does its breakpoints, uses a bit of that memory, and it's only freed when Rosetta clears all of it. So does writing to a 4 KB page with code that has already run. Both also happen in a small native macOS program, without Wine.
+- While Rosetta's area for this is 512 MB, a clear causes no pause you'd notice in the game. More stays behind after each one, and after 10 to 16 minutes at the menu the area doubled to 1 GB. From then on, each measured clear came with a pause of 0.4 to 0.6 s.
+- It doesn't need sign-in, the client, a level or a player: it happens with the game left at the main menu.
+
+`experimental/drshim.dll` is v16 plus [`fewer-stutters.patch`](experimental/fewer-stutters.patch). Its copied code keeps running through the ordinary code around a breakpoint's page, so the pages are entered about a quarter as often. One run each on the Mac mini:
+
+| | v16 | test version |
+|---|---|---|
+| main menu: first stutter | 14 minutes | 23 minutes |
+| signed in, monster tutorial: time between stutters | about 2 minutes | about 4 minutes |
+
+The client was updated from 0.2.124 to 0.2.125 between the two signed-in runs. Four monster tutorials were played to the end with the test version, without a crash. It hasn't been tried in the Practice Range, a session over half an hour or an online match.
+
+Still open: what stays behind after each clear. It grew at about the same speed with both versions, so probably not the breakpoints. The game also writes to 16 fixed places on 15 of its code pages every frame, which may be part of it (a guess).
+
 ### Performance notes
 
 - On Hotfix-11 the game's own perf line reported about 9.5 ms per tick for the mod's Lua, nearly all of it `FreeCamTick`. Hotfix-12 fixed that: 0.27 ms per tick, and the monster tutorial went from 55 to 56 fps to sitting on the 60 fps cap I set in the video settings in most windows on a base M4 at 1080p.
