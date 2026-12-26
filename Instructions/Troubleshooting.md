@@ -31,6 +31,8 @@ The client may send its own crash ticket when the game closes. You don't need to
 
 After the game has been open for about 10 to 15 minutes, it can stop for about half a second every few minutes. Restarting the game puts it off for another 10 to 15 minutes.
 
+The cause is Rosetta, which runs the game's Intel code on your Mac. It keeps the code it has translated in memory and now and then clears it, and once that memory has grown, each clear stops the game for a moment. `drshim.dll` adds to it, and so does something else that hasn't been found yet. More in the [developer notes](../DEVNOTE.md#short-stutters-every-few-minutes).
+
 There's a test version of `drshim.dll` that makes these stutters rarer. It doesn't remove them. It has only been played in the monster tutorial so far, so try it in a solo mode first, not in an online match.
 
 1. Close the game and the client.
@@ -46,7 +48,7 @@ There's a test version of `drshim.dll` that makes these stutters rarer. It doesn
 
 To go back to the normal version, do the same without step 3.
 
-If you try it, please say in the [GitHub issues](https://github.com/Cyphs/EvolveStage2Mac/issues) whether the stutters got rarer, how long you played, and if anything crashed. The cause: [developer notes](../DEVNOTE.md#short-stutters-every-few-minutes).
+If you try it, please say in the [GitHub issues](https://github.com/Cyphs/EvolveStage2Mac/issues) whether the stutters got rarer, how long you played, and if anything crashed.
 
 ## "Unsupported video card detected"
 
