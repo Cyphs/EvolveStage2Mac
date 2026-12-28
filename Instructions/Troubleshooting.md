@@ -18,9 +18,13 @@ This started with client 0.2.124 and is fixed in the current `drshim.dll`. [Get 
 
 Also fixed in the current `drshim.dll`, so [get the new version](../README.md#getting-a-newer-version-of-these-files). It could happen at other times too. [What goes wrong](../DEVNOTE.md#writeprocessmemory-makes-the-page-unreadable-for-a-moment).
 
+## Game closes shortly after a level starts
+
+Seen with client 0.2.133: the game closed about half a minute after the monster tutorial began loading, every time. The current `drshim.dll` stops that, so [get the new version](../README.md#getting-a-newer-version-of-these-files). [What goes wrong](../DEVNOTE.md#the-game-closes-half-a-minute-into-a-level).
+
 ## Game still crashes
 
-1. [Get the newest files](../README.md#getting-a-newer-version-of-these-files), then start the game once. The first line of `drshim.log` ([where it is](#checking-it-loaded)) should say `drshim v16` or higher. An older number means the update didn't reach the game.
+1. [Get the newest files](../README.md#getting-a-newer-version-of-these-files), then start the game once. The first line of `drshim.log` ([where it is](#checking-it-loaded)) should say `drshim v17` or higher. An older number means the update didn't reach the game.
 2. Close the game, the client and the wrapper app completely, and start again. Leave DLSS, FSR and frame generation off.
 3. If it crashes again, [gather the logs](#checking-it-loaded) before starting the game again, because `drshim.log` only keeps the last two runs.
 4. [Report it](../README.md#evolvestage2mac) with the zip, the time it happened and what you were doing, for example "changed to windowed mode in the monster tutorial". Say if it happens every time.
@@ -44,7 +48,7 @@ There's a test version of `drshim.dll` that makes these stutters rarer. It doesn
    ```
 
 4. Run the install command from your setup's page again, without the setup file. On Sikarugir, also leave out `--from-crossover` and the bottle name. GameHub has no install command: replace the `bin` folder inside the old folder with this one.
-5. Start the game as usual. The first line of `drshim.log` should say `v16-fewer-stutters` ([where to find it](#checking-it-loaded)).
+5. Start the game as usual. The first line of `drshim.log` should say `v17-fewer-stutters` ([where to find it](#checking-it-loaded)).
 
 To go back to the normal version, do the same without step 3.
 

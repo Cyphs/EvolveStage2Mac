@@ -6,7 +6,7 @@ What goes wrong with Modded Evolve Stage 2 under Wine on Apple Silicon Macs, wha
 - [For Wine and wrapper developers](#for-wine-and-wrapper-developers): three bugs in Wine on macOS, with patches, and how other Wine builds behave.
 - [For anyone digging into this themselves](#for-anyone-digging-into-this-themselves): how it was tested, and what to watch out for.
 
-Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 to 27.3, M4 and M5, client 0.2.113 to 0.2.124, Patch-1.3-Hotfix-11 to Hotfix-17.
+Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 to 27.3, M4 and M5, client 0.2.113 to 0.2.133, Patch-1.3-Hotfix-11 to Patch 1.4.1 Hotfix 1.
 
 ## For the Modded Evolve developers
 
@@ -92,6 +92,16 @@ Since client 0.2.124 (2026-12-24), the main menu can stay at "Checking your acco
 - The workaround: since v14, `drshim.dll` checks at start-up whether Wine reports a page it has just written as absent. If so, it makes that one question fail, and the helper reads the memory directly instead. In Sikarugir (two Macs) and CrossOver the search then succeeded within 12 seconds. `DRSHIM_NOWSFIX=1` turns it off.
 - Pressing Play in the first seconds in the menu can still show the message once.
 
+### The game closes half a minute into a level
+
+After the client went from 0.2.125 to 0.2.133 (2026-12-27), the game closed 27 to 30 seconds after the monster tutorial began loading, two times out of two, with `c000001d @ 0x1446e41a7`.
+
+- That address is in memory just behind `Evolve.exe`, which is empty in the main menu. During a level it holds what looks like a rewritten copy of the game's drawing functions, and the instruction there is `0F 1F F8`, a long NOP in its register form.
+- PC processors run that as a NOP. Rosetta raises an illegal instruction fault for `0F 1F C0` to `0F 1F FF`, in a plain macOS program too. It accepts the memory form (`0F 1F 00` and similar), which is the one compilers use.
+- Where the code comes from is a guess: both times the game closed in the same second that `legacy_stage_helper` logged `per second: clock changed, sound changed; ...`. The bytes aren't in the client's DLLs, so it would be put together while the game runs.
+- The workaround: since v17, `drshim.dll` goes on after such an instruction. In memory that belongs to no file it also switches the instruction to the memory form (one byte, same length), so it fails only once. `Evolve.exe` and the DLLs aren't written to. `DRSHIM_NONOPFIX=1` turns it off.
+- With the workaround the shim logged two such instructions, at `0x1446e41a7` and `0x1446e41f3`, and the game ran for 28 minutes with five tutorial loads. That was a test build with other changes. v17 itself skipped the same two, 28 seconds after the tutorial began loading, and the game stayed open until it was closed normally 11 minutes later (one session, in Sikarugir). v16 wasn't tried in a level with this client.
+
 ### The client can ask for the name twice
 
 On a new setup the client can show the name prompt twice. When the second one is saved after the first has gone through, the log says `NAME_CHANGED_AFTER_REFUSAL - restart required`, and Play does nothing until the client is restarted. The client doesn't tell the player that.
@@ -117,7 +127,7 @@ Pauses of about half a second, a few minutes apart, that start once the game has
 - While Rosetta's area for this is 512 MB, a clear causes no pause you'd notice in the game. More stays behind after each one, and after 10 to 16 minutes at the menu the area doubled to 1 GB. From then on, each measured clear came with a pause of 0.4 to 0.6 s.
 - It doesn't need sign-in, the client, a level or a player: it happens with the game left at the main menu.
 
-`experimental/drshim.dll` is v16 plus [`fewer-stutters.patch`](experimental/fewer-stutters.patch). Its copied code keeps running through the ordinary code around a breakpoint's page, so the pages are entered about a quarter as often. One run each on the Mac mini:
+`experimental/drshim.dll` is v17 plus [`fewer-stutters.patch`](experimental/fewer-stutters.patch). Its copied code keeps running through the ordinary code around a breakpoint's page, so the pages are entered about a quarter as often. One run each on the Mac mini:
 
 | | v16 | test version |
 |---|---|---|
@@ -327,7 +337,7 @@ tstress.exe <tid> <seconds> 5               suspends that thread about 150 times
 tstress.exe <tid> <seconds> 5 drgate.dll    the same, through the gate
 ```
 
-Five more, as source only: `src/rtest.c`, `src/fztest.c`, `src/mslock.c` and `src/writetest.c` (Windows, build with mingw) reproduce the `_sigtramp` bug, the freeze, the MSync deadlock and the failed reads during `WriteProcessMemory`, and `src/sigmask.c` (native macOS) is the signal-mask test. Build and run steps are at the top of each.
+Six more, as source only: `src/rtest.c`, `src/fztest.c`, `src/mslock.c`, `src/writetest.c` and `src/noptest.c` (Windows, build with mingw) reproduce the `_sigtramp` bug, the freeze, the MSync deadlock, the failed reads during `WriteProcessMemory` and the refused NOP, and `src/sigmask.c` (native macOS) is the signal-mask test. Build and run steps are at the top of each.
 
 ## What is verified and what is not
 

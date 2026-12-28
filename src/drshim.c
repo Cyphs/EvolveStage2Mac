@@ -1,5 +1,5 @@
-// drshim v16: x86 hardware execute breakpoints for programs running under Wine on Rosetta 2 (CrossOver on
-// Apple Silicon), where debug registers do not exist. Loaded into the game process. No code bytes are modified.
+// drshim v17: x86 hardware execute breakpoints for programs running under Wine on Rosetta 2 (CrossOver on
+// Apple Silicon), where debug registers do not exist. Loaded into the game process. No code bytes of the program or its DLLs are modified.
 //
 // Debug registers: NtSetContextThread / NtGetContextThread / NtContinue are hooked and keep a per-thread shadow of
 // DR0-3, DR6 and DR7. Pages holding an enabled breakpoint are kept PAGE_READONLY (readable, not executable), so
@@ -24,7 +24,9 @@
 // False faults: see "False faults" below. Wine makes a page unreadable for a moment while a program writes to it with
 // WriteProcessMemory. The program's writes to its own data are done directly, and a read that still fails is tried again.
 //
-// Environment switches, for testing: DRSHIM_NOWRITEFIX, DRSHIM_NOFALSEFIX, DRSHIM_NOWSFIX, DRSHIM_NOFSRGUARD, DRSHIM_NOBLOCKS, DRSHIM_NOCACHERET, DRSHIM_FASTRET, DRSHIM_NOGATE,
+// Long NOPs: see "A do-nothing instruction Rosetta refuses" below.
+//
+// Environment switches, for testing: DRSHIM_NONOPFIX, DRSHIM_NOWRITEFIX, DRSHIM_NOFALSEFIX, DRSHIM_NOWSFIX, DRSHIM_NOFSRGUARD, DRSHIM_NOBLOCKS, DRSHIM_NOCACHERET, DRSHIM_FASTRET, DRSHIM_NOGATE,
 // DRSHIM_STRESS (suspend the owner ~150 times a second), DRSHIM_STRESS2 (FlushProcessWriteBuffers likewise).
 // Build: x86_64-w64-mingw32-gcc -O2 -shared -o drshim.dll drshim.c
 // Log: drshim.log next to the DLL, started fresh on every load; the previous one is kept as drshim.prev.log.
@@ -449,7 +451,21 @@ static int false_fault(CONTEXT *c, EXCEPTION_RECORD *r) {
     if (n > 2) Sleep(1);
     if (n >= 10 && n % 10 == 0) { DWORD o; VirtualProtect((void*)(fa & ~(ULONG_PTR)0xFFF), 0x1000, m.Protect, &o); }
     return 1; }
+/* ---- A do-nothing instruction Rosetta refuses ----------------------------------------------------------
+ * Rosetta raises an illegal instruction fault for the register form of the long NOP (0F 1F C0..FF), which PC processors
+ * run as a NOP. Since client 0.2.133, code with 0F 1F F8 turns up in memory during a level, and the game closed there.
+ * The fault is answered by going on after the instruction. In memory that belongs to no file, the instruction is also
+ * switched to the memory form (one byte, same length, also a NOP), so it faults only once. */
+static volatile LONG nnop; static int nop_off = -1;
+static int nop_skip(CONTEXT *c, EXCEPTION_RECORD *r) { if (r->ExceptionCode != 0xC000001D) return 0; if (nop_off < 0) nop_off = GetEnvironmentVariableA("DRSHIM_NONOPFIX", NULL, 0) != 0; if (nop_off) return 0;
+    uint8_t b[5] = {0}; SIZE_T got = 0; ReadProcessMemory(GetCurrentProcess(), (void*)c->Rip, b, 5, &got);
+    int i = 0; while (i < 2 && (b[i] == 0x66 || (b[i] & 0xF0) == 0x40)) i++; if (got < (SIZE_T)i + 3 || b[i] != 0x0F || b[i + 1] != 0x1F || b[i + 2] < 0xC0) return 0;
+    uint8_t *m = (uint8_t*)c->Rip + i + 2; MEMORY_BASIC_INFORMATION q; int fixed = 0; DWORD old, tmp;
+    if (VirtualQuery(m, &q, sizeof q) && q.State == MEM_COMMIT && q.Type == MEM_PRIVATE && VirtualProtect(m, 1, PAGE_EXECUTE_READWRITE, &old)) { *(volatile uint8_t*)m = b[i + 2] & 0x38; VirtualProtect(m, 1, old, &tmp); fixed = 1; }
+    if (InterlockedIncrement(&nnop) <= 20) L("skipped a do-nothing instruction Rosetta refuses at %llx (%s)", (unsigned long long)c->Rip, fixed ? "switched to the form it accepts" : "left as it is");
+    c->Rip += i + 3; return 1; }
 static int pre_dispatch0(CONTEXT *c, EXCEPTION_RECORD *r) {
+    if (nop_skip(c, r)) oCont(c, FALSE);
     DWORD tid = GetCurrentThreadId();
     gate_park(tid);
     AcquireSRWLockExclusive(&lk);
@@ -716,7 +732,7 @@ static void ws_init(void) { if (GetEnvironmentVariableA("DRSHIM_NOWSFIX", NULL, 
 BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) { (void)r;
     if (why == DLL_PROCESS_ATTACH) { DisableThreadLibraryCalls(h); static int once; if (once++) return TRUE;
         { char lp[MAX_PATH]; DWORD n = GetModuleFileNameA(h, lp, sizeof lp - 8); char *dot = n ? strrchr(lp, '.') : NULL; if (dot) { strcpy(dot, ".log"); char pv[MAX_PATH + 8]; memcpy(pv, lp, dot - lp); strcpy(pv + (dot - lp), ".prev.log"); MoveFileExA(lp, pv, MOVEFILE_REPLACE_EXISTING); lg = fopen(lp, "w"); } } /* log sits next to the DLL */ char exe[MAX_PATH]; GetModuleFileNameA(NULL, exe, sizeof exe);
-        { const char *nm = strrchr(exe, '\\'); L("drshim v16 attached to %s pid=%lu", nm ? nm + 1 : exe, GetCurrentProcessId()); } sg_init();   /* name only: the folder can hold a user name, and people share this log */
+        { const char *nm = strrchr(exe, '\\'); L("drshim v17 attached to %s pid=%lu", nm ? nm + 1 : exe, GetCurrentProcessId()); } sg_init();   /* name only: the folder can hold a user name, and people share this log */
         tramp = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
         if (!tramp || !hookable("NtContinue") || !hookable("NtSetContextThread") || !hookable("NtGetContextThread") || !hookable("KiUserExceptionDispatcher")) {
             L("ntdll is not in the form this was written for: nothing installed, the program runs as if drshim were not loaded"); return TRUE; }
