@@ -33,26 +33,9 @@ The client may send its own crash ticket when the game closes. You don't need to
 
 ## Short stutters every few minutes
 
-After the game has been open for about 10 to 15 minutes, it can stop for about half a second every few minutes. Restarting the game puts it off for another 10 to 15 minutes.
+With files older than v18, the game can stop for about half a second every few minutes once it has been open for a while. [Get the newest files](../README.md#getting-a-newer-version-of-these-files), then start the game once. The first line of `drshim.log` ([where it is](#checking-it-loaded)) should say `drshim v18` or higher.
 
-The cause is Rosetta, which runs the game's Intel code on your Mac. It keeps the code it has translated in memory and now and then clears it, and once that memory has grown, each clear stops the game for a moment. `drshim.dll` adds to it, and so does something else that hasn't been found yet. More in the [developer notes](../DEVNOTE.md#short-stutters-every-few-minutes).
-
-There's a test version of `drshim.dll` that makes these stutters rarer. It doesn't remove them. It has only been played in the monster tutorial so far, so try it in a solo mode first, not in an online match.
-
-1. Close the game and the client.
-2. [Download the files again](../README.md#getting-a-newer-version-of-these-files) (steps 1 and 2 there).
-3. In the same Terminal window, run:
-
-   ```sh
-   cp experimental/drshim.dll bin/drshim.dll
-   ```
-
-4. Run the install command from your setup's page again, without the setup file. On Sikarugir, also leave out `--from-crossover` and the bottle name. GameHub has no install command: replace the `bin` folder inside the old folder with this one.
-5. Start the game as usual. The first line of `drshim.log` should say `v17-fewer-stutters` ([where to find it](#checking-it-loaded)).
-
-To go back to the normal version, do the same without step 3.
-
-If you try it, please say in the [GitHub issues](https://github.com/Cyphs/EvolveStage2Mac/issues) whether the stutters got rarer, how long you played, and if anything crashed.
+If it still happens with v18, [report it](../README.md#evolvestage2mac) with the logs, how long you had been playing, and roughly when it stuttered.
 
 ## "Unsupported video card detected"
 

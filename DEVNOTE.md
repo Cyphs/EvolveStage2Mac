@@ -121,22 +121,28 @@ Sessions that loaded the Practice Range kept freezing, on restarts, Esc and alt-
 
 ### Short stutters every few minutes
 
-Pauses of about half a second, a few minutes apart, that start once the game has been open for a while. They come when Rosetta clears its memory for translated code.
+Before v18: pauses of about half a second, a few minutes apart, once the game had been open for a while. They come when Rosetta clears its memory for translated code.
 
 - Every execute fault on a non-executable page, which is how `drshim.dll` does its breakpoints, uses a bit of that memory, and it's only freed when Rosetta clears all of it. So does writing to a 4 KB page with code that has already run. Both also happen in a small native macOS program, without Wine.
-- While Rosetta's area for this is 512 MB, a clear causes no pause you'd notice in the game. More stays behind after each one, and after 10 to 16 minutes at the menu the area doubled to 1 GB. From then on, each measured clear came with a pause of 0.4 to 0.6 s.
-- It doesn't need sign-in, the client, a level or a player: it happens with the game left at the main menu.
+- While Rosetta's area for this is 512 MB, a clear causes no pause you'd notice. Something stays behind after each one, and when too much does, the area grows. With v17 the pauses were about 0.4 s at 1 GB and 0.95 s at 1.5 GB.
+- They show up in `Game.log` as `long frame detected, lastFrameTime=`. The `worst=` value in the `S2PERF` lines misses them.
 
-`experimental/drshim.dll` is v17 plus [`fewer-stutters.patch`](experimental/fewer-stutters.patch). Its copied code keeps running through the ordinary code around a breakpoint's page, so the pages are entered about a quarter as often. One run each on the Mac mini:
+v18 causes far fewer of these faults. Its copied code keeps running through the ordinary code around a breakpoint's page. Fifteen more pages that lead back to the breakpoints' pages are run from copies too, and when a jump keeps ending in a fault, the code it came from is copied as well. The fifteen pages are fixed addresses, so that part and the learning are only on for the `Evolve.exe` build they were found in. Other builds get the rest.
 
-| | v16 | test version |
+Solo > Hunt vs AI on a Mac mini (M4), in CrossOver, not signed in, played by a script, one session each:
+
+| | v17 | v18 |
 |---|---|---|
-| main menu: first stutter | 14 minutes | 23 minutes |
-| signed in, monster tutorial: time between stutters | about 2 minutes | about 4 minutes |
+| length | 40 minutes | 45 minutes |
+| Rosetta's area | 1 GB after 21 minutes, 1.5 GB after 35 | 512 MB |
+| faults per 30 s near the end | about 210,000 | about 10,000 |
+| pauses over 0.3 s during play | 7 | 0 |
 
-The client was updated from 0.2.124 to 0.2.125 between the two signed-in runs. Four monster tutorials were played to the end with the test version, without a crash. It hasn't been tried in the Practice Range, a session over half an hour or an online match.
+What stays behind after each clear hasn't been found, so a very long session could still get there. Loading a new level about every 100 seconds got a test build of v18 to 1 GB after about 25 minutes.
 
-Still open: what stays behind after each clear. It grew at about the same speed with both versions, so probably not the breakpoints. The game also writes to 16 fixed places on 15 of its code pages every frame, which may be part of it (a guess).
+Copied code is never removed while the game runs, because a thread could still return into it. When the list of copies is three quarters full, the learning stops and the faults and pauses come back until the game is restarted. From how fast it filled in tests, that should take about 8 hours of play or about 70 level loads.
+
+Still open in v17 and v18: when the game's main thread is suspended and `FlushProcessWriteBuffers` is called hundreds of times a second (`DRSHIM_STRESS` and `DRSHIM_STRESS2` together, in CrossOver without `winefix`), that thread can die, and the game freezes. It happened in 3 of 3 runs with v17 and 3 of 5 with v18, after 7,500 to 34,000 of these calls. In normal play there are only a few a minute.
 
 ### Performance notes
 
