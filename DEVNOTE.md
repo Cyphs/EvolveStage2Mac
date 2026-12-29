@@ -6,7 +6,7 @@ What goes wrong with Modded Evolve Stage 2 under Wine on Apple Silicon Macs, wha
 - [For Wine and wrapper developers](#for-wine-and-wrapper-developers): three bugs in Wine on macOS, with patches, and how other Wine builds behave.
 - [For anyone digging into this themselves](#for-anyone-digging-into-this-themselves): how it was tested, and what to watch out for.
 
-Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 to 27.3, M4 and M5, client 0.2.113 to 0.2.133, Patch-1.3-Hotfix-11 to Patch 1.4.1 Hotfix 1.
+Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 to 27.3, M4 and M5, client 0.2.113 to 0.2.136, Patch-1.3-Hotfix-11 to Patch 1.4.1 Hotfix 3.
 
 ## For the Modded Evolve developers
 
@@ -121,28 +121,39 @@ Sessions that loaded the Practice Range kept freezing, on restarts, Esc and alt-
 
 ### Short stutters every few minutes
 
-Pauses of about half a second, a few minutes apart, once the game has been open for a while. v18 delays them but doesn't end them. They come when Rosetta clears its memory for translated code.
+Pauses of about half a second, a few minutes apart, once the game has been open for a while. They come when Rosetta clears its memory for translated code. v19 of `drshim.dll` had none in the sessions below.
 
-- Every execute fault on a non-executable page, which is how `drshim.dll` does its breakpoints, uses a bit of that memory, and it's only freed when Rosetta clears all of it. So does writing to a 4 KB page with code that has already run. Both also happen in a small native macOS program, without Wine.
-- While Rosetta's area for this is 512 MB, a clear causes no pause you'd notice. Something stays behind after each one, and when too much does, the area grows. With v17 the pauses were about 0.4 s at 1 GB and 0.95 s at 1.5 GB.
+What happens, as far as tests from the outside can show:
+
+- Rosetta keeps about 1.2 KB for each piece of code that has ever run, and a clear doesn't remove it. A small native macOS program that runs 300,000 small functions once shows the same, without Wine.
+- While Rosetta's area for this is 512 MB, a clear causes no pause you'd notice. As more stays behind, the clears come closer together, until the area grows. With v17 the pauses were about 0.4 s at 1 GB and 0.95 s at 1.5 GB.
+- Two things fill the area faster: every execute fault on a non-executable page, which is how `drshim.dll` does its breakpoints, and writing to a 4 KB page with code that has already run.
+- What's kept for a page goes away when the page is made writable. Setting the same protection again does it too, if the page was already writable.
 - They show up in `Game.log` as `long frame detected, lastFrameTime=`. The `worst=` value in the `S2PERF` lines misses them.
 
-v18 causes far fewer of these faults. Its copied code keeps running through the ordinary code around a breakpoint's page. Fifteen more pages that lead back to the breakpoints' pages are run from copies too, and when a jump keeps ending in a fault, the code it came from is copied as well. The fifteen pages are fixed addresses, so that part and the learning are only on for the `Evolve.exe` build they were found in. Other builds get the rest.
+What the shim does:
 
-Solo > Hunt vs AI on a Mac mini (M4), in CrossOver, not signed in, played by a script, one session each:
+- Since v19 a thread walks through all code in the game's process, 16 KB at a time, and sets its protection again so that Rosetta lets go of what it kept. Nothing is written to the code, and it stays executable. One round takes about 80 seconds, then it starts over. `DRSHIM_SWEEP=0` turns it off.
+- Since v18 there are far fewer faults. The copied code keeps running through the ordinary code around a breakpoint's page. Fifteen more pages that lead back to the breakpoints' pages are run from copies too, and when a jump keeps ending in a fault, the code it came from is copied as well. The fifteen pages are fixed addresses, so that part and the learning are only on for the `Evolve.exe` build they were found in. Other builds get the rest.
+- In v19 a breakpoint reached from copied code is an `int3` in the copy instead of a fault, and after the game's handler for it the copy goes on directly.
 
-| | v17 | v18 |
-|---|---|---|
-| length | 40 minutes | 45 minutes |
-| Rosetta's area | 1 GB after 21 minutes, 1.5 GB after 35 | 512 MB |
-| faults per 30 s near the end | about 210,000 | about 10,000 |
-| pauses over 0.3 s during play | 7 | 0 |
+Solo > Hunt vs AI on a Mac mini (M4), played by a script, one session each:
 
-In Sikarugir on the same Mac, signed in, the same mode with v18 went past 512 MB after about 41 minutes, with a 0.35 s pause during play. That was one 55-minute session, with about 17,000 to 20,000 faults per 30 s. What stays behind after each clear hasn't been found. Loading a new level about every 100 seconds got a test build of v18 to 1 GB after about 25 minutes.
+| | v17 | v18 | v18 | v19 | v19 |
+|---|---|---|---|---|---|
+| Wine | CrossOver | CrossOver | Sikarugir | CrossOver | Sikarugir |
+| signed in | no | no | yes | no | yes |
+| length | 40 min | 45 min | 55 min | 60 min | 66 min |
+| Rosetta's area | 1 GB after 21 min, 1.5 GB after 35 | 512 MB | over 512 MB after 41 min | 512 MB | 512 MB |
+| pauses over 0.3 s during play | 7 | 0 | 1 | 0 | 0 |
 
-Copied code is never removed while the game runs, because a thread could still return into it. When the list of copies is three quarters full, the learning stops and the faults and pauses come back until the game is restarted. From how fast it filled in tests, that should take about 8 hours of play or about 70 level loads.
+A test build close to v19 also ran for two hours in CrossOver without a pause. Without the walk, but with the rest of v19, the area reached 1 GB after 52 minutes there, and two pauses of about 0.35 s followed. In that run, what stays behind rose for about half an hour and then levelled off. Longer sessions haven't been tried. In Sikarugir there's also a stop of about 0.3 s at the end of each match, just before the ending scene, with v18 and v19 alike. That one isn't from these clears as far as I can tell.
 
-Still open in v17 and v18: when the game's main thread is suspended and `FlushProcessWriteBuffers` is called hundreds of times a second (`DRSHIM_STRESS` and `DRSHIM_STRESS2` together, in CrossOver without `winefix`), that thread can die, and the game freezes. It happened in 3 of 3 runs with v17 and 7 of 9 with v18, after about 650 to 34,000 of these calls. With v18 it has also happened with `DRSHIM_STRESS` alone. In normal play there are only a few a minute.
+A step of the walk normally takes about 0.03 ms. In about a third of the rounds one step took 50 to 160 ms, probably because it met a clear. The game isn't held up by the shim's own lock during that time.
+
+Copied code is never removed while the game runs, because a thread could still return into it. When the list of copies is three quarters full, the learning stops and the faults go up again until the game is restarted. From how fast it filled in tests, that should take about 8 hours of play or about 70 level loads.
+
+Still open: when the game's main thread is suspended hundreds of times a second (`DRSHIM_STRESS`, in CrossOver without `winefix`), that thread can die, and the game freezes. With `FlushProcessWriteBuffers` called as often on top (`DRSHIM_STRESS2`) it happened in 3 of 3 runs with v17, 7 of 9 with v18 and 2 of 3 with v19. With `DRSHIM_STRESS` alone it was 1 of 2 with v18 and 1 of 3 with v19. In normal play there are only a few of these calls a minute.
 
 ### Performance notes
 
@@ -357,4 +368,5 @@ That was all in CrossOver. The other setups, all on the Mac mini:
 - GameHub 0.8.613: one match.
 - Sikarugir: the hunter tutorial, the monster tutorial up to the hunting part, and the Practice Range. No online play.
 - `drshim.dll` v16: a 41-minute session in CrossOver with dozens of resolution and window mode changes, and one of about 40 minutes in Sikarugir, both without a crash. On MetalSharp Wine, the monster tutorial for 15 minutes, with one failed read caught. On Heroic's Wine Staging only the test programs were run with it. GameHub hasn't been tried with it.
+- `drshim.dll` v19: about an hour of solo Hunt vs AI in CrossOver and in Sikarugir, played by a script. The small test programs passed on both. The other setups haven't been tried with it.
 - Heroic and Wine set up by hand: up to the main menu.
