@@ -1,6 +1,6 @@
 # Sikarugir
 
-If you'd prefer a free alternative to CrossOver, [Sikarugir](https://github.com/Sikarugir-App/Sikarugir) wraps a Windows program in a Mac app, and the same files work in it. On the base M4 Mac mini (macOS 27.3, engine `WS12WineSikarugir11.0_2`, default settings) the hunter tutorial runs at about 60 fps at 1080p, capped at 60, on medium or low settings. The install script also adds the freeze fix ([Troubleshooting](Troubleshooting.md#game-freezes)). With it, the freeze test passes on this engine; the game hasn't been played with it here yet. Online play is not tried yet. macOS warns that these wrappers will stop opening in macOS 28.
+If you'd prefer a free alternative to CrossOver, [Sikarugir](https://github.com/Sikarugir-App/Sikarugir) wraps a Windows program in a Mac app, and the same files work in it. On the base M4 Mac mini (macOS 27.3, engine `WS12WineSikarugir11.0_2`, default settings) the hunter tutorial runs at about 60 fps at 1080p, capped at 60, on medium or low settings. The install script also adds the freeze fix ([Troubleshooting](Troubleshooting.md#game-freezes)). With it, the freeze test passes on this engine, and a 55-minute session against AI ran without a freeze. Online play is not tried yet. macOS warns that these wrappers will stop opening in macOS 28.
 
 1. Install Sikarugir Creator as its README describes.
 2. In Sikarugir Creator, download the template and the engine `WS12WineSikarugir11.0_2`, then click **Create**.

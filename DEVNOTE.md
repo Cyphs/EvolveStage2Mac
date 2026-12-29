@@ -121,7 +121,7 @@ Sessions that loaded the Practice Range kept freezing, on restarts, Esc and alt-
 
 ### Short stutters every few minutes
 
-Before v18: pauses of about half a second, a few minutes apart, once the game had been open for a while. They come when Rosetta clears its memory for translated code.
+Pauses of about half a second, a few minutes apart, once the game has been open for a while. v18 delays them but doesn't end them. They come when Rosetta clears its memory for translated code.
 
 - Every execute fault on a non-executable page, which is how `drshim.dll` does its breakpoints, uses a bit of that memory, and it's only freed when Rosetta clears all of it. So does writing to a 4 KB page with code that has already run. Both also happen in a small native macOS program, without Wine.
 - While Rosetta's area for this is 512 MB, a clear causes no pause you'd notice. Something stays behind after each one, and when too much does, the area grows. With v17 the pauses were about 0.4 s at 1 GB and 0.95 s at 1.5 GB.
@@ -138,11 +138,11 @@ Solo > Hunt vs AI on a Mac mini (M4), in CrossOver, not signed in, played by a s
 | faults per 30 s near the end | about 210,000 | about 10,000 |
 | pauses over 0.3 s during play | 7 | 0 |
 
-What stays behind after each clear hasn't been found, so a very long session could still get there. Loading a new level about every 100 seconds got a test build of v18 to 1 GB after about 25 minutes.
+In Sikarugir on the same Mac, signed in, the same mode with v18 went past 512 MB after about 41 minutes, with a 0.35 s pause during play. That was one 55-minute session, with about 17,000 to 20,000 faults per 30 s. What stays behind after each clear hasn't been found. Loading a new level about every 100 seconds got a test build of v18 to 1 GB after about 25 minutes.
 
 Copied code is never removed while the game runs, because a thread could still return into it. When the list of copies is three quarters full, the learning stops and the faults and pauses come back until the game is restarted. From how fast it filled in tests, that should take about 8 hours of play or about 70 level loads.
 
-Still open in v17 and v18: when the game's main thread is suspended and `FlushProcessWriteBuffers` is called hundreds of times a second (`DRSHIM_STRESS` and `DRSHIM_STRESS2` together, in CrossOver without `winefix`), that thread can die, and the game freezes. It happened in 3 of 3 runs with v17 and 3 of 5 with v18, after 7,500 to 34,000 of these calls. In normal play there are only a few a minute.
+Still open in v17 and v18: when the game's main thread is suspended and `FlushProcessWriteBuffers` is called hundreds of times a second (`DRSHIM_STRESS` and `DRSHIM_STRESS2` together, in CrossOver without `winefix`), that thread can die, and the game freezes. It happened in 3 of 3 runs with v17 and 7 of 9 with v18, after about 650 to 34,000 of these calls. With v18 it has also happened with `DRSHIM_STRESS` alone. In normal play there are only a few a minute.
 
 ### Performance notes
 

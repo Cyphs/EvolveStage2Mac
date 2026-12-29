@@ -33,9 +33,11 @@ The client may send its own crash ticket when the game closes. You don't need to
 
 ## Short stutters every few minutes
 
-With files older than v18, the game can stop for about half a second every few minutes once it has been open for a while. [Get the newest files](../README.md#getting-a-newer-version-of-these-files), then start the game once. The first line of `drshim.log` ([where it is](#checking-it-loaded)) should say `drshim v18` or higher.
+The game can stop for about half a second every few minutes once it has been open for a while. Restarting the game stops it for a while.
 
-If it still happens with v18, [report it](../README.md#evolvestage2mac) with the logs, how long you had been playing, and roughly when it stuttered.
+With files older than v18 it starts sooner. In one test with v18 the first one came after about 41 minutes. [Get the newest files](../README.md#getting-a-newer-version-of-these-files), then start the game once. The first line of `drshim.log` ([where it is](#checking-it-loaded)) should say `drshim v18` or higher.
+
+If it starts much sooner than that with v18, [report it](../README.md#evolvestage2mac) with the logs, how long you had been playing, and roughly when it stuttered.
 
 ## "Unsupported video card detected"
 
