@@ -1,6 +1,6 @@
 # MetalSharp Wine
 
-[MetalSharp Wine](https://github.com/metalsharp/MetalSharp-Wine) is free. Use its x86_64 app; the arm64 one isn't supported yet. Written for version 17.0, and only played in the Practice Range and the monster tutorial so far, on a base M4 Mac mini.
+[MetalSharp Wine](https://github.com/metalsharp/MetalSharp-Wine) is free. Use its x86_64 app; the arm64 one isn't supported yet. On a base M4 Mac mini, version 17.0 was played in the Practice Range and the monster tutorial, and 18.0 in matches against the AI, offline. Online play hasn't been tried with either.
 
 1. Download the x86_64 zip from its [latest release](https://github.com/metalsharp/MetalSharp-Wine/releases/latest), unzip it and put the app in **Applications**. It needs Rosetta (`softwareupdate --install-rosetta`).
 2. Open Terminal and download this repo. It goes into `EvolveStage2Mac-main` in your home folder:
@@ -24,6 +24,8 @@ If you already have the game, choose its folder in the client. Your Mac's files 
 
 If Play does nothing after you pick your name, close the client and open it again ([why](Troubleshooting.md#play-does-nothing-on-the-first-run)).
 
-The freeze fix is included, and MetalSharp's app isn't changed.
+The freeze fix is included, and MetalSharp's app isn't changed. Version 18.0 already has the same fix, so there it's only a backup.
+
+To go from 17.0 to 18.0, close the client and the game and replace the app in **Applications**. Your setup stays.
 
 To update, follow [these steps](../README.md#getting-a-newer-version-of-these-files); the install command is `./install/install-metalsharp.sh` without the setup file. To uninstall, delete the `modded-evolve` folder, which also deletes the game if the client downloaded it there.

@@ -6,7 +6,8 @@
 #   - finds MetalSharp-Wine-x86_64.app in Applications (set METALSHARP_APP if it is somewhere else); the app is not changed
 #   - runs install-prefix.sh, which makes the prefix, unpacks the client into it without running the setup, and puts the
 #     files from bin/ in C:\drshim
-#   - puts metalsharp/winefix.dylib in C:\drshim, for two freezes in Wine on macOS (source: src/winefix.c)
+#   - puts metalsharp/winefix.dylib in C:\drshim, for two freezes in Wine on macOS (source: src/winefix.c). 18.0 has both
+#     fixes itself; 17.0 needs the file
 #   - keeps the game visible when you switch to another app, instead of giving it a full screen Space of its own
 #   - makes "Play Modded Evolve.command" in the prefix folder, which starts the client with all of this
 # The prefix is ~/Games/modded-evolve. Set EVOLVE_PREFIX to use another folder.
@@ -26,7 +27,7 @@ arch -x86_64 /usr/bin/true 2>/dev/null || { echo "Rosetta is missing. Install it
 case "$SETUP" in "") ;; *.exe|*.EXE) ;; *) echo "Give the path to the Modded Evolve setup file (.exe)."; exit 1 ;; esac
 [ -n "$SETUP" ] || [ -d "$PREFIX/drive_c/drshim" ] || { echo "usage: $0 \"/path/to/Modded Evolve setup.exe\""; exit 1; }
 VERSION="$(defaults read "$APP/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || true)"
-[ "$VERSION" = 17.0 ] || echo "Note: this was tested with MetalSharp Wine 17.0, yours is ${VERSION:-unknown}."
+case "$VERSION" in 17.0|18.0) ;; *) echo "Note: this was tested with MetalSharp Wine 17.0 and 18.0, yours is ${VERSION:-unknown}." ;; esac
 
 # MetalSharp wants the same setting for everything that runs in a prefix.
 export WINEMSYNC=1

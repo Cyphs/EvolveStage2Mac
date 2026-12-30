@@ -252,7 +252,7 @@ Since v16 the shim does two things. Small writes by the game to its own plain da
 
 The game relies on four hardware execute breakpoints ([part 1](#1-the-game-closes-itself-during-startup)). Under Rosetta, CrossOver's Wine logs `Setting debug registers is not supported under Rosetta, faking success`: the registers read back as 0 and never fire. Wine on Rosetta does enforce no-execute on `PAGE_READONLY` pages, which is what `drshim.dll` builds its emulation on. Stock Wine and Wine Staging refuse the context instead (next part).
 
-Two Wine builds emulate these breakpoints inside `ntdll.so`: MacGameFix's engine (patch 0017) and MetalSharp's x86_64 Wine (patch 0102). Both run the rest of a breakpoint's page one instruction at a time. Evolve still closed itself with each, and I haven't found out why.
+Two Wine builds emulate these breakpoints inside `ntdll.so`: MacGameFix's engine (patch 0017) and MetalSharp's x86_64 Wine (patch 0102). Both run the rest of a breakpoint's page one instruction at a time. Evolve still closed itself with each, and I haven't found out why. Since 18.0, MetalSharp's also fire when another thread set them, and the game still closes. In `drtest3.exe` they stop firing there once the code page has been written to or its protection has changed.
 
 ### Other Wine builds
 
@@ -279,6 +279,12 @@ Tried on 2026-12-22 with MetalSharp Wine 17.0 (Wine 12.0-rc1), the x86_64 app, o
 - The x86_64 app draws Direct3D through OpenGL by default (`GRAPHICS_BACKEND=wine`), at about 39 fps in the range. With `dxmt` (Mullion, a DXMT fork) it was about 59, capped at 60.
 - It gives a game as large as the screen a macOS Space of its own, so the game disappears when you switch apps. `NativeFullscreen=n` for `Evolve.exe` stops that.
 
+Version 18.0, tried on 2026-12-30, offline, with client 0.2.136 and `drshim.dll` v19:
+
+- MetalSharp fixed both freeze bugs after [#364](https://github.com/metalsharp/MetalSharp-Wine/issues/364) and [#365](https://github.com/metalsharp/MetalSharp-Wine/issues/365). Without `winefix.dylib`, `fztest.exe` passes (unmodified 17.0 froze after a second), `rtest` with four suspending threads lost no threads (16 on 17.0), and four matches against the AI, about 27 minutes played by a script, ran at about 58 fps without a freeze.
+- The installer still adds `winefix.dylib`, because 17.0 needs it. With it, 18.0 was only started up to the title screen.
+- Without `drshim.dll` the game still closed itself, after 29 seconds, with "Runaway thread".
+
 ### Native ARM Wine
 
 Rosetta is cut back after macOS 27: from macOS 28 it stays only for ["certain older, unmaintained games"](https://support.apple.com/en-us/102527), and Apple hasn't said whether Wine counts. Native ARM builds of Wine use FEX to translate the game instead. GameHub's gets close with a test version of the shim, offline only so far, but it can still freeze (below). The DLLs in `bin/` don't support ARM Wine: `drshim.dll` doesn't recognise their `ntdll`, logs `nothing installed` and does nothing.
@@ -292,6 +298,8 @@ Tried offline on an M4 Mac mini, macOS 27.3:
 | the same with Cross86 | the client crashes at start | breakpoint tests fail, so the game wasn't tried |
 
 CrossOver's ARM preview hasn't been tried.
+
+MetalSharp Wine's arm64 app reaches the menu without the shim. On 2026-12-30 that took about four minutes with 17.0 and a minute and a half with 18.0. With its default graphics (Mullion) the game crashes when a match starts, or a few seconds later, on both versions. With `GRAPHICS_BACKEND=dxvk` matches ran for the two minutes tried, at 25 to 30 fps, and loading one took 3 to 4 minutes on 18.0, against about 30 seconds on 17.0.
 
 On FineWine:
 
@@ -365,8 +373,9 @@ Several full online matches with other players were played to the end, and exclu
 That was all in CrossOver. The other setups, all on the Mac mini:
 
 - MetalSharp Wine 17.0 (x86_64): about an hour and a half in the Practice Range with 66 restarts and no freeze, once both fixes were in, and the monster tutorial up to stage 3. No online play.
+- MetalSharp Wine 18.0 (x86_64): four offline matches against the AI, about 27 minutes, played by a script, without `winefix.dylib`. Signing in and Play in the client haven't been tried with it.
 - GameHub 0.8.613: one match.
 - Sikarugir: the hunter tutorial, the monster tutorial up to the hunting part, and the Practice Range. No online play.
 - `drshim.dll` v16: a 41-minute session in CrossOver with dozens of resolution and window mode changes, and one of about 40 minutes in Sikarugir, both without a crash. On MetalSharp Wine, the monster tutorial for 15 minutes, with one failed read caught. On Heroic's Wine Staging only the test programs were run with it. GameHub hasn't been tried with it.
-- `drshim.dll` v19: about an hour of solo Hunt vs AI in CrossOver and in Sikarugir, played by a script. The small test programs passed on both. The other setups haven't been tried with it.
+- `drshim.dll` v19: about an hour of solo Hunt vs AI in CrossOver and in Sikarugir, played by a script. The small test programs passed on both. On MetalSharp Wine 18.0, the four matches above. The other setups haven't been tried with it.
 - Heroic and Wine set up by hand: up to the main menu.
