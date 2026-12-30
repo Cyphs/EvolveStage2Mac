@@ -285,6 +285,8 @@ Version 18.0, tried on 2026-12-30, offline, with client 0.2.136 and `drshim.dll`
 - The installer still adds `winefix.dylib`, because 17.0 needs it. With it, 18.0 was only started up to the title screen.
 - Without `drshim.dll` the game still closed itself, after 29 seconds, with "Runaway thread".
 
+Version 18.0.1, tried the same day in the same way: in the x86_64 app's Wine it only adds Direct3D 9 on Mullion and goes back to the scrolling from before 18.0. The same test programs pass without `winefix.dylib`. With the installer's files, one match of 12 minutes ran at about 59 fps without a freeze.
+
 ### Native ARM Wine
 
 Rosetta is cut back after macOS 27: from macOS 28 it stays only for ["certain older, unmaintained games"](https://support.apple.com/en-us/102527), and Apple hasn't said whether Wine counts. Native ARM builds of Wine use FEX to translate the game instead. GameHub's gets close with a test version of the shim, offline only so far, but it can still freeze (below). The DLLs in `bin/` don't support ARM Wine: `drshim.dll` doesn't recognise their `ntdll`, logs `nothing installed` and does nothing.
@@ -373,9 +375,9 @@ Several full online matches with other players were played to the end, and exclu
 That was all in CrossOver. The other setups, all on the Mac mini:
 
 - MetalSharp Wine 17.0 (x86_64): about an hour and a half in the Practice Range with 66 restarts and no freeze, once both fixes were in, and the monster tutorial up to stage 3. No online play.
-- MetalSharp Wine 18.0 (x86_64): four offline matches against the AI, about 27 minutes, played by a script, without `winefix.dylib`. Signing in and Play in the client haven't been tried with it.
+- MetalSharp Wine 18.0 (x86_64): four offline matches against the AI, about 27 minutes, played by a script, without `winefix.dylib`. With 18.0.1, one of 12 minutes, with `winefix.dylib`. Signing in and Play in the client haven't been tried with either.
 - GameHub 0.8.613: one match.
 - Sikarugir: the hunter tutorial, the monster tutorial up to the hunting part, and the Practice Range. No online play.
 - `drshim.dll` v16: a 41-minute session in CrossOver with dozens of resolution and window mode changes, and one of about 40 minutes in Sikarugir, both without a crash. On MetalSharp Wine, the monster tutorial for 15 minutes, with one failed read caught. On Heroic's Wine Staging only the test programs were run with it. GameHub hasn't been tried with it.
-- `drshim.dll` v19: about an hour of solo Hunt vs AI in CrossOver and in Sikarugir, played by a script. The small test programs passed on both. On MetalSharp Wine 18.0, the four matches above. The other setups haven't been tried with it.
+- `drshim.dll` v19: about an hour of solo Hunt vs AI in CrossOver and in Sikarugir, played by a script. The small test programs passed on both. On MetalSharp Wine 18.0 and 18.0.1, the five matches above. The other setups haven't been tried with it.
 - Heroic and Wine set up by hand: up to the main menu.
