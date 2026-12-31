@@ -1,6 +1,6 @@
 # MetalSharp Wine
 
-[MetalSharp Wine](https://github.com/metalsharp/MetalSharp-Wine) is free. Use its x86_64 app; the arm64 one isn't supported yet. On a base M4 Mac mini, version 17.0 was played in the Practice Range and the monster tutorial, and 18.0 and 18.0.1 in matches against the AI, offline. Online play hasn't been tried with any of them.
+[MetalSharp Wine](https://github.com/metalsharp/MetalSharp-Wine) is free. Use its x86_64 app; the arm64 one isn't supported yet. On a base M4 Mac mini, version 17.0 was played in the Practice Range and the monster tutorial, and 18.0 and 18.0.1 in matches against the AI. 18.0.1 was also played signed in for 47 minutes, with the tutorials, the Practice Range and a hunt against the AI. Online play hasn't been tried with any of them.
 
 1. Download the x86_64 zip from its [latest release](https://github.com/metalsharp/MetalSharp-Wine/releases/latest), unzip it and put the app in **Applications**. It needs Rosetta (`softwareupdate --install-rosetta`).
 2. Open Terminal and download this repo. It goes into `EvolveStage2Mac-main` in your home folder:

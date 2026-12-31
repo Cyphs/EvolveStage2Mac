@@ -33,9 +33,9 @@ The client may send its own crash ticket when the game closes. You don't need to
 
 ## Short stutters every few minutes
 
-With files older than v19, the game can stop for about half a second every few minutes once it has been open for a while. [Get the newest files](../README.md#getting-a-newer-version-of-these-files), then start the game once. The first line of `drshim.log` ([where it is](#checking-it-loaded)) should say `drshim v19` or higher.
+The game can stop for about half a second every few minutes once it has been open for a while. With files older than v19 it usually comes sooner. [Get the newest files](../README.md#getting-a-newer-version-of-these-files), then start the game once. The first line of `drshim.log` ([where it is](#checking-it-loaded)) should say `drshim v19` or higher.
 
-If it still happens with v19, restarting the game stops it for a while. Please [report it](../README.md#evolvestage2mac) with the logs, how long you had been playing, and roughly when it stuttered. A single short stop at the end of a match is something else and also happens with v19.
+v19 doesn't always prevent it. An hour of only Hunt vs AI was fine, but in a 47-minute session with tutorials, Practice Range and a hunt, the buildup behind it was back after about 42 minutes. If it happens, restart the game, which clears it. Please [report it](../README.md#evolvestage2mac) with the logs, how long you had been playing, and roughly when it stuttered. A single short stop at the end of a match is something else and also happens with v19.
 
 [What causes it](../DEVNOTE.md#short-stutters-every-few-minutes).
 

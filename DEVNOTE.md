@@ -121,7 +121,7 @@ Sessions that loaded the Practice Range kept freezing, on restarts, Esc and alt-
 
 ### Short stutters every few minutes
 
-Pauses of about half a second, a few minutes apart, once the game has been open for a while. They come when Rosetta clears its memory for translated code. v19 of `drshim.dll` had none in the sessions below.
+Pauses of about half a second, a few minutes apart, once the game has been open for a while. They come when Rosetta clears its memory for translated code. v19 of `drshim.dll` had none in the scripted sessions below, but it doesn't solve this completely: a mixed session played by hand outgrew the area after 42 minutes.
 
 What happens, as far as tests from the outside can show:
 
@@ -148,6 +148,13 @@ Solo > Hunt vs AI on a Mac mini (M4), played by a script, one session each:
 | pauses over 0.3 s during play | 7 | 0 | 1 | 0 | 0 |
 
 A test build close to v19 also ran for two hours in CrossOver without a pause. Without the walk, but with the rest of v19, the area reached 1 GB after 52 minutes there, and two pauses of about 0.35 s followed. In that run, what stays behind rose for about half an hour and then levelled off. Longer sessions haven't been tried. In Sikarugir there's also a stop of about 0.3 s at the end of each match, just before the ending scene, with v18 and v19 alike. That one isn't from these clears as far as I can tell.
+
+Two sessions with v19 were played by hand on 2026-12-30, both signed in, with tutorials and a hunt against the AI:
+
+- Sikarugir, 39 minutes: 512 MB throughout.
+- MetalSharp Wine 18.0.1, 47 minutes, also with the Practice Range: over 512 MB after 42 minutes, just as the hunt ended, and 1 GB about four minutes later. A short stutter was felt around the clear at 1 GB. `Game.log` has no long frame there.
+
+In both, more stayed behind after each clear than in the scripted sessions, and there were more faults: a median of about 16,000 (Sikarugir) and 17,000 (MetalSharp Wine) per 30 seconds, against 12,000 in the scripted Sikarugir session. Two places in `Evolve.exe`, `+2a77e4` and `+10f0f5c`, had about 5,000 to 6,000 of them, against 1,000. My guess is that those faults and the larger variety of code in a mixed session both add to it. It isn't known whether MetalSharp Wine plays a part, since the Sikarugir session ended before 42 minutes.
 
 A step of the walk normally takes about 0.03 ms. In about a third of the rounds one step took 50 to 160 ms, probably because it met a clear. The game isn't held up by the shim's own lock during that time.
 
@@ -375,9 +382,9 @@ Several full online matches with other players were played to the end, and exclu
 That was all in CrossOver. The other setups, all on the Mac mini:
 
 - MetalSharp Wine 17.0 (x86_64): about an hour and a half in the Practice Range with 66 restarts and no freeze, once both fixes were in, and the monster tutorial up to stage 3. No online play.
-- MetalSharp Wine 18.0 (x86_64): four offline matches against the AI, about 27 minutes, played by a script, without `winefix.dylib`. With 18.0.1, one of 12 minutes, with `winefix.dylib`. Signing in and Play in the client haven't been tried with either.
+- MetalSharp Wine 18.0 (x86_64): four offline matches against the AI, about 27 minutes, played by a script, without `winefix.dylib`. With 18.0.1, one of 12 minutes, with `winefix.dylib`. Then 47 minutes with 18.0.1 played by hand, signed in and started with Play in the client: tutorials, Practice Range and a hunt against the AI, no freeze or crash. No online play.
 - GameHub 0.8.613: one match.
 - Sikarugir: the hunter tutorial, the monster tutorial up to the hunting part, and the Practice Range. No online play.
 - `drshim.dll` v16: a 41-minute session in CrossOver with dozens of resolution and window mode changes, and one of about 40 minutes in Sikarugir, both without a crash. On MetalSharp Wine, the monster tutorial for 15 minutes, with one failed read caught. On Heroic's Wine Staging only the test programs were run with it. GameHub hasn't been tried with it.
-- `drshim.dll` v19: about an hour of solo Hunt vs AI in CrossOver and in Sikarugir, played by a script. The small test programs passed on both. On MetalSharp Wine 18.0 and 18.0.1, the five matches above. The other setups haven't been tried with it.
+- `drshim.dll` v19: about an hour of solo Hunt vs AI in CrossOver and in Sikarugir, played by a script. The small test programs passed on both. On MetalSharp Wine 18.0 and 18.0.1, the sessions above. In Sikarugir also 39 minutes played by hand. The other setups haven't been tried with it.
 - Heroic and Wine set up by hand: up to the main menu.
