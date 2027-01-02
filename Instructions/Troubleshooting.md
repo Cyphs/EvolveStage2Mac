@@ -24,7 +24,7 @@ Seen with client 0.2.133: the game closed about half a minute after the monster 
 
 ## Game still crashes
 
-1. [Get the newest files](../README.md#getting-a-newer-version-of-these-files), then start the game once. The first line of `drshim.log` ([where it is](#checking-it-loaded)) should say `drshim v17` or higher. An older number means the update didn't reach the game.
+1. [Get the newest files](../README.md#getting-a-newer-version-of-these-files), then start the game once. The first line of `drshim.log` ([where it is](#checking-it-loaded)) should say `drshim v20` or higher. An older number means the update didn't reach the game.
 2. Close the game, the client and the wrapper app completely, and start again. Leave DLSS, FSR and frame generation off.
 3. If it crashes again, [gather the logs](#checking-it-loaded) before starting the game again, because `drshim.log` only keeps the last two runs.
 4. [Report it](../README.md#evolvestage2mac) with the zip, the time it happened and what you were doing, for example "changed to windowed mode in the monster tutorial". Say if it happens every time.
@@ -35,7 +35,7 @@ The client may send its own crash ticket when the game closes. You don't need to
 
 The game can stop for about half a second every few minutes once it has been open for a while. With files older than v20 it usually comes sooner. [Get the newest files](../README.md#getting-a-newer-version-of-these-files), then start the game once. The first line of `drshim.log` ([where it is](#checking-it-loaded)) should say `drshim v20` or higher.
 
-With v19 it could come back after about 42 minutes of mixed play. v20 had none in 80 minutes, but that was played by a script in CrossOver, so it may not prevent it every time. If it happens, restart the game, which clears it. Please [report it](../README.md#evolvestage2mac) with the logs, how long you had been playing, and roughly when it stuttered. A single short stop at the end of a match is something else and was also there with v19.
+With v19 it could come back after about 42 minutes of mixed play. v20 had none in 80 minutes in CrossOver and none in 80 minutes on MetalSharp Wine, but both were played by a script, so it may not prevent it every time. If it happens, restart the game, which clears it. Please [report it](../README.md#evolvestage2mac) with the logs, how long you had been playing, and roughly when it stuttered. A single short stop at the end of a match is something else and was also there with v19.
 
 [What causes it](../DEVNOTE.md#short-stutters-every-few-minutes).
 
@@ -53,11 +53,20 @@ This happens if you downloaded the repo with a browser. The file is the freeze f
 
 There can be several messages. Click **Done** on each one about `winefix.dylib` first, because the file stays blocked while one is open, and **Ignore** on "wine quit unexpectedly". Then download the repo with the Terminal command from your setup's page and run the install command again. Allowing the file under System Settings › Privacy & Security only counts for that copy, so macOS asks again after the next browser download.
 
+## The fix didn't load
+
+A message shows up when the files couldn't do their job. Without them the game usually closes by itself about half a minute after it starts.
+
+- **"The Mac fix could not be loaded."** Click **OK**, close the game and the client and start again the way your setup's page says. If it comes back, run the install command from that page again. On GameHub, [download the files again](../README.md#getting-a-newer-version-of-these-files).
+- **"The Mac fix doesn't work with this version of Wine."** You're probably on a native ARM Wine, which isn't supported yet. Use the version your setup's page names. For CrossOver that's 26.3.
+
+Older copies of these files don't show these messages. [Check the logs](#checking-it-loaded) instead.
+
 ## Checking it loaded
 
 Log files appear in `C:\drshim` (in GameHub, in the `bin` folder):
 
-- `drwatch.log` gets `ModdedEvolveLauncher.exe pid=... inject=ok` when the client starts and `Evolve.exe pid=... inject=ok` when the game starts. No new line, or `inject=FAILED`, means it didn't load.
+- `drwatch.log` gets `ModdedEvolveLauncher.exe pid=... inject=ok` when the client starts and `Evolve.exe pid=... inject=ok` when the game starts. It tries three times. No new line, or only `inject=FAILED`, means it didn't load. `inject=SLOW` means it was still loading after 15 seconds; `drshim.log` shows whether it got there.
 - `drshim.log` gets a `stats` line every 10 seconds with `hits` counting up once the menu is reached. It starts fresh each time the game starts; the run before is kept as `drshim.prev.log`.
 
 On MetalSharp Wine, `play.log` in the `modded-evolve` folder gets `winefix: loaded` lines when the freeze fix is in. Wine started from Terminal prints them there.

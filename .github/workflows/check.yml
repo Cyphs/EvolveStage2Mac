@@ -1,0 +1,23 @@
+# Checks the pages and scripts, and builds everything from source to compare it with the files in the repo.
+# It can't test the game: that needs a Mac with Rosetta, Wine and the game itself.
+name: check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scripts can be read
+        run: for f in install/*.sh tools/*.sh src/*.sh; do sh -n "$f" || exit 1; done
+      - name: Links and checksums
+        run: python3 .github/check-pages.py
+      - name: Build from source
+        run: |
+          brew install mingw-w64
+          cp -R . "$RUNNER_TEMP/repo"
+          rm -f bin/*.exe bin/*.dll tests/*.exe metalsharp/*.dylib
+          ./src/build.sh
+      - name: Compare with the files in the repo
+        run: python3 .github/compare-build.py "$RUNNER_TEMP/repo" .

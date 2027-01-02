@@ -30,9 +30,9 @@ Freezes, crashes, checking it loaded, PlayStation controllers, the Test Environm
 ## Limits
 
 - You may still get freezes or crashes. The files from December 25, 2026 fix one crash that could happen at any time, often after changing the resolution or window mode. If the game still closes, [do this](Instructions/Troubleshooting.md#game-still-crashes). The freeze fix isn't included for GameHub yet ([details](DEVNOTE.md#the-wine-freeze)). Everything else works there.
-- With older copies of these files the game starts to stutter for about half a second every few minutes after a while. v20 went through 80 minutes in CrossOver without it, but that was played by a script. It hasn't been played on the other setups yet, and longer sessions may still bring it back. Restarting the game clears it ([what to do](Instructions/Troubleshooting.md#short-stutters-every-few-minutes)).
+- With older copies of these files the game starts to stutter for about half a second every few minutes after a while. v20 went through 80 minutes without it in CrossOver and on MetalSharp Wine, but both were played by a script. Longer sessions may still bring it back. Restarting the game clears it ([what to do](Instructions/Troubleshooting.md#short-stutters-every-few-minutes)).
 - Leave DLSS, FSR and frame generation off in the game's options (new in client 0.2.124). FSR doesn't work in CrossOver, and with older copies of these files it closes the game ([what to do](Instructions/Troubleshooting.md#game-closes-after-turning-on-fsr)). The other two haven't been tried.
-- This depends on Rosetta 2, which Apple is cutting back after macOS 27. Native ARM versions of Wine aren't supported yet ([what was tried](DEVNOTE.md#native-arm-wine)).
+- This depends on Rosetta 2, which Apple is cutting back after macOS 27. Native ARM versions of Wine aren't supported yet ([what was tried](DEVNOTE.md#native-arm-wine)). CrossOver 27, planned for spring 2027, is one of those, so [stay on 26.3](Instructions/CrossOver.md).
 
 ## Getting a newer version of these files
 
@@ -47,7 +47,7 @@ The client doesn't update the files from this repo. When there's a new version h
    cd EvolveStage2Mac-main
    ```
 
-3. Run the install command from your setup's page again, without the setup file. On Sikarugir, also leave out `--from-crossover` and the bottle name.
+3. Run the install command from your setup's page again, without the setup file. On Sikarugir, also leave out `--from-crossover` and the bottle name. The script says which version it installed and which one was there before.
 4. Start the game the same way as before.
 
 GameHub has no install command. [Download the ZIP](https://github.com/Cyphs/EvolveStage2Mac/archive/refs/heads/main.zip) and replace the `bin` folder inside the old folder with the new `bin`.

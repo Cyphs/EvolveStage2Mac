@@ -1,5 +1,7 @@
 # CrossOver
 
+**Stay on CrossOver 26.3.** CrossOver 27 is [planned for spring 2027](https://www.codeweavers.com/blog/jschmid/2026/12/31/thanks-well-take-it-from-here-crossover-27) and runs natively on Apple silicon. These files only work with the Intel version of Wine, and the install script stops if it's missing. You can [keep using CrossOver 26](https://www.codeweavers.com/blog/mjohnson/2026/6/11/whats-in-and-whats-out-for-crossover-27) after 27 is out, so skip that update when it's offered.
+
 1. Set up Modded Evolve in a CrossOver bottle the normal way.
 2. Open Terminal and download this repo. It goes into `EvolveStage2Mac-main` in your home folder:
 
@@ -36,7 +38,7 @@ The game can freeze (picture stops, music keeps playing), most often seen in the
 3. Open CrossOver-Evolve. The first time, macOS says it's damaged and should be moved to the Trash. It isn't damaged; macOS says that because a file in it was changed. Click **Cancel**, go to System Settings › Privacy & Security, scroll to Security and click **Open Anyway** next to the message about CrossOver-Evolve. Click **Open** and enter your Mac password.
 4. Start Evolve from your launcher in CrossOver-Evolve, as before. Don't run CrossOver and CrossOver-Evolve at the same time.
 
-If you made it with an earlier version of this repo, run the script again to get the current `ntdll.so` (delete `CrossOver-Evolve.app.old` afterwards). To undo it, delete `CrossOver-Evolve.app`. If CrossOver-Evolve offers to update itself, skip it: the update would replace the fixed file. The fix is built for one CrossOver version, so after you update your normal CrossOver, the script refuses until there's a build for the new version. What's in the patch and its source: [wine/README.md](../wine/README.md).
+If you made it before v0.8 (December 21, 2026), run the script again to get the current `ntdll.so` (delete `CrossOver-Evolve.app.old` afterwards). To undo it, delete `CrossOver-Evolve.app`. If CrossOver-Evolve offers to update itself, skip it: the update would replace the fixed file. The fix is built for one CrossOver version, so after you update your normal CrossOver, the script refuses until there's a build for the new version. What's in the patch and its source: [wine/README.md](../wine/README.md).
 
 `install-crossover.sh` copies `bin/` to `C:\drshim` in the bottle and replaces the bottle's `robocopy.exe`, which in CrossOver is a stub that copies nothing (the cause of the update loop). If CrossOver or your bottles are somewhere unusual, set `CROSSOVER_APP` or `CX_BOTTLE_PATH` first.
 

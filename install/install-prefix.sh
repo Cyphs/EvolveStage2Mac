@@ -33,12 +33,25 @@ H="$HOME/Library/Application Support/heroic/tools/wine"
 [ -n "$WINE" ] || { [ -x "$H/Wine-Staging-macOS-latest/Contents/Resources/wine/bin/wine" ] && WINE="$H/Wine-Staging-macOS-latest/Contents/Resources/wine/bin/wine"; } || true
 [ -n "$WINE" ] || WINE="$(find "$H" -type f \( -name wine -o -name wine64 \) -path '*/bin/*' 2>/dev/null | head -1)"
 run() { WINEPREFIX="$PREFIX" WINEDEBUG=-all "$WINE" "$@"; }
+# The version is in the text drshim.dll writes at the top of its log.
+version_of() { LC_ALL=C grep -ao 'drshim v[0-9][0-9]*' "$1" 2>/dev/null | head -1; }
+# The files only work with the Intel version of Wine. A wine that is a script says nothing about that, so it is let through.
+if [ -n "$WINE" ] && [ -x "$WINE" ]; then
+  case "$(file -bL "$WINE")" in
+    *x86_64*) ;;
+    *Mach-O*) echo "$WINE is an arm64 Wine. These files only work with an Intel (x86_64) one. Nothing was changed."
+                echo "If you have one, give the path to its wine after the prefix folder."; exit 1 ;;
+  esac
+fi
 if [ -n "$SETUP" ]; then
   [ -f "$SETUP" ] || { echo "No setup file at $SETUP"; exit 1; }
   [ -n "$WINE" ] && [ -x "$WINE" ] || { echo "Unpacking the setup needs wine. Give the path to your wine as well."; exit 1; }
   if [ ! -d "$C/windows/system32" ]; then
     echo "Creating the prefix with $WINE"
-    mkdir -p "$PREFIX"; run wineboot -i >/dev/null 2>&1; WINEPREFIX="$PREFIX" "$(dirname "$WINE")/wineserver" -w >/dev/null 2>&1 || true
+    mkdir -p "$PREFIX"; run wineboot -i >/dev/null 2>&1 || true
+    WINEPREFIX="$PREFIX" "$(dirname "$WINE")/wineserver" -w >/dev/null 2>&1 || true
+    [ -d "$C/windows/system32" ] || { echo "This Wine could not create the prefix. To see why, run:"
+      echo "  WINEPREFIX=\"$PREFIX\" \"$WINE\" wineboot -i"; exit 1; }
   fi
   APP="$(run cmd /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r' | sed -e 's/^[Cc]://' -e 's,\\,/,g')"
   [ -n "$APP" ] && [ -d "$C$APP" ] || { echo "Could not find the prefix's AppData folder"; exit 1; }
@@ -56,7 +69,7 @@ if [ -n "$SETUP" ]; then
     [ -f "$T/out/app/ModdedEvolveLauncher.exe" ] || { echo "Could not unpack this setup. Install the client the other way (see Instructions)."; exit 1; }
     mkdir -p "$C$APP/Programs"; mv "$T/out/app" "$DEST"
     echo "Unpacked the client into $DEST"
-    echo "You can delete $T"
+    rm -rf "$T"
   fi
 fi
 [ -d "$C/windows/system32" ] || { echo "No Wine prefix at $PREFIX (it should hold drive_c)"; exit 1; }
@@ -68,6 +81,7 @@ evolve_running() {
   return 1
 }
 if evolve_running; then echo "Modded Evolve is running. Close the game and the client first, then run this again."; exit 1; fi
+BEFORE="$(version_of "$C/drshim/drshim.dll")"
 mkdir -p "$C/drshim"
 cp "$HERE"/bin/* "$C/drshim/"
 SYS="$C/windows/system32"
@@ -78,14 +92,17 @@ cp "$HERE/bin/robocopy.exe" "$SYS/robocopy.exe"
 # A new file, so a copy that is loaded somewhere is never changed underneath it.
 cp "$HERE/metalsharp/winefix.dylib" "$C/drshim/winefix.dylib.new"
 mv -f "$C/drshim/winefix.dylib.new" "$C/drshim/winefix.dylib"
-echo "Installed into $C/drshim"
+echo "Installed $(version_of "$C/drshim/drshim.dll") into $C/drshim${BEFORE:+ (before: $BEFORE)}"
 if [ -n "$DXVK" ]; then
   [ -f "$DXVK/d3d11.dll" ] || { echo "No d3d11.dll in $DXVK (give the x64 folder of DXVK)"; exit 1; }
   cp "$DXVK/d3d11.dll" "$DXVK/d3d10core.dll" "$SYS/"
   echo "Copied DXVK into the prefix"
 fi
-reg() { run reg add "$@" /f >/dev/null 2>&1; }
-if [ -n "$WINE" ] && [ -x "$WINE" ] && reg 'HKCU\Software\Wine\DllOverrides' /v robocopy.exe /t REG_SZ /d native,builtin; then
+# One setting that can't be written is enough to say so at the end, and the rest would fail too.
+FAILED=""
+reg() { [ -n "$FAILED" ] || run reg add "$@" /f >/dev/null 2>&1 || FAILED=1; }
+if [ -n "$WINE" ] && [ -x "$WINE" ]; then
+  reg 'HKCU\Software\Wine\DllOverrides' /v robocopy.exe /t REG_SZ /d native,builtin
   reg 'HKCU\Software\Wine\Direct3D' /v VideoPciVendorID /t REG_DWORD /d 0x1002
   reg 'HKCU\Software\Wine\Direct3D' /v VideoPciDeviceID /t REG_DWORD /d 0x67df
   L='HKCU\Software\Wine\AppDefaults\ModdedEvolveLauncher.exe'
@@ -96,9 +113,14 @@ if [ -n "$WINE" ] && [ -x "$WINE" ] && reg 'HKCU\Software\Wine\DllOverrides' /v 
     reg 'HKCU\Software\Wine\DllOverrides' /v d3d11 /t REG_SZ /d native,builtin
     reg 'HKCU\Software\Wine\DllOverrides' /v d3d10core /t REG_SZ /d native,builtin
   fi
+else
+  FAILED=1
+fi
+if [ -z "$FAILED" ]; then
   echo "Settings written using $WINE"
 else
-  echo "Could not write the settings. Give the path to your wine as well and run this again."
+  echo "Could not write all settings, so the client's window or its Install update may not work."
+  echo "Check that your Wine starts, then run this again. If you didn't give a path to wine, add it after the prefix folder."
 fi
 # The fix prints a line when it loads. A Wine that ignores DYLD_INSERT_LIBRARIES, or is not x86_64, prints none.
 FIX="$(cd "$C/drshim" && pwd)/winefix.dylib"
@@ -106,7 +128,7 @@ if [ -n "$WINE" ] && [ -x "$WINE" ]; then
   if DYLD_INSERT_LIBRARIES="$FIX" "$WINE" --version 2>&1 | grep -q 'winefix: loaded'; then
     echo "This Wine can load the optional freeze fix: $FIX"
   else
-    echo "Everything is installed. This Wine can't load the optional freeze fix."
+    echo "This Wine can't load the optional freeze fix."
   fi
 fi
 echo "Next: start the client with C:\\drshim\\PlayEvolve.bat every time."

@@ -23,6 +23,8 @@ C="$APP/Contents/SharedSupport/prefix/drive_c"
 LAUNCH="$APP/Contents/MacOS/wineskinlauncher"
 [ -d "$C" ] && [ -x "$LAUNCH" ] || { echo "Not a Sikarugir wrapper: $APP"; exit 1; }
 U="$C/users/Sikarugir"
+# The version is in the text drshim.dll writes at the top of its log.
+version_of() { LC_ALL=C grep -ao 'drshim v[0-9][0-9]*' "$1" 2>/dev/null | head -1; }
 # A Wine process that runs the client, the game or a watcher. Other programs that only mention those names don't count.
 evolve_running() {
   for p in $(pgrep -f 'ModdedEvolveLauncher\.exe|Evolve\.exe|drwatch\.exe' 2>/dev/null); do
@@ -73,6 +75,7 @@ fi
   echo "The Modded Evolve client isn't in this wrapper: $APP"
   echo "Install it there first, or add --from-crossover \"Bottle Name\". Nothing was changed."; exit 1; }
 
+BEFORE="$(version_of "$C/drshim/drshim.dll")"
 mkdir -p "$C/drshim"
 cp "$HERE"/bin/* "$C/drshim/"
 SYS="$C/windows/system32"
@@ -103,7 +106,7 @@ case "$OLD" in
   *) echo "The wrapper already has its own custom commands, so the freeze fix wasn't added." ;;
 esac
 
-echo "Installed into $C/drshim"
+echo "Installed $(version_of "$C/drshim/drshim.dll") into $C/drshim${BEFORE:+ (before: $BEFORE)}"
 # A wrapper filled from CrossOver earlier has to keep using its .command, also when this is run again without --from-crossover.
 [ -n "$CMD" ] || { [ -L "$C/users/crossover" ] && [ -f "$(dirname "$APP")/Play Modded Evolve.command" ] && CMD="$(dirname "$APP")/Play Modded Evolve.command"; } || true
 if [ -n "$CMD" ]; then

@@ -6,7 +6,7 @@ What goes wrong with Modded Evolve Stage 2 under Wine on Apple Silicon Macs, wha
 - [For Wine and wrapper developers](#for-wine-and-wrapper-developers): three bugs in Wine on macOS, with patches, and how other Wine builds behave.
 - [For anyone digging into this themselves](#for-anyone-digging-into-this-themselves): how it was tested, and what to watch out for.
 
-Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 to 27.3, M4 and M5, client 0.2.113 to 0.2.136, Patch-1.3-Hotfix-11 to Patch 1.4.1 Hotfix 3.
+Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 to 27.3, M4 and M5, client 0.2.113 to 0.3.0, Patch-1.3-Hotfix-11 to Patch 1.4.1 Hotfix 8.
 
 ## For the Modded Evolve developers
 
@@ -68,7 +68,7 @@ The workaround here: `drgate.dll`, loaded into the client, hooks `NtSuspendThrea
 
 `apply-update.cmd` copies the staged update with `robocopy "%ME_SRC%" "%ME_DST%" /E /R:5 /W:1 /NFL /NDL /NJH /NJS`. In Wine `robocopy.exe` is a stub that copies nothing and returns 16, still so in Wine's current source on 2026-12-22 ([bug 43653](https://bugs.winehq.org/show_bug.cgi?id=43653)). `xcopy` and `copy` work. The client restarts on the old version, logs `SELF_UPDATE_APPLY_FAILED code=16`, and offers the update again; with `required=True` the player cannot get past it.
 
-A fallback to `xcopy /E /Y` or a copy done by the client itself when `robocopy` fails would fix it for every Wine user. The workaround here is a small real `robocopy.exe` placed in the bottle (`src/robocopy.c`).
+A fallback to `xcopy /E /Y` or a copy done by the client itself when `robocopy` fails would fix it for every Wine user. The workaround here is a small real `robocopy.exe` placed in the bottle (`src/robocopy.c`). It knows `/E`, `/S`, `/MIR` (without deleting anything), `/R` and `/W`. Options that would change which files are copied, like `/XF` or `/XD`, end with 16 and copy nothing, so a changed command shows up as a failed update and not as half of one.
 
 ### FSR closes the game
 
@@ -121,7 +121,7 @@ Sessions that loaded the Practice Range kept freezing, on restarts, Esc and alt-
 
 ### Short stutters every few minutes
 
-Pauses of about half a second, a few minutes apart, once the game has been open for a while. They come when Rosetta clears its memory for translated code. With v19 of `drshim.dll` a mixed session played by hand outgrew the area after 42 minutes. In v20 less stays behind, and it levelled off in two scripted tests of 50 and 80 minutes. It hasn't been played by hand yet.
+Pauses of about half a second, a few minutes apart, once the game has been open for a while. They come when Rosetta clears its memory for translated code. With v19 of `drshim.dll` a mixed session played by hand outgrew the area after 42 minutes. In v20 less stays behind, and it levelled off in scripted tests of 50 and 80 minutes in CrossOver, and stayed within the area for 80 minutes on MetalSharp Wine. It hasn't been played by hand yet.
 
 What happens, as far as tests from the outside can show:
 
@@ -162,6 +162,8 @@ v19 and v20 in the same scripted run on 2026-12-31: CrossOver, 50 minutes, 32 le
 | Rosetta's area | 512 MB | 512 MB |
 
 An 80-minute run with v20 that was closer to real play (the same three tutorials, about three and a half minutes in each, and three hunts against the AI) had no pause over 0.3 s either. Rosetta's area stayed at 512 MB, and its notes at 20,000 to 27,000 blocks for the last 45 minutes.
+
+On MetalSharp Wine 18.0.1, v20 ran for 80 minutes on 2027-01-01, offline and played by a script, with client 0.3.0: twelve tutorials and three hunts against the AI. Rosetta's area stayed at 512 MB, no frame during play took longer than 0.13 s, and the median was 59.9 fps. Its notes were at 22,000 to 27,000 blocks at the end. The session by hand that outgrew the area there was with v19 (below), so the two can't be compared directly.
 
 Three other ideas made no difference in the game: releasing code in steps of 1 MB instead of 16 KB, walking through it five times as fast, and running an instruction that crosses into a closed page from a copy instead of stepping over it.
 
@@ -322,7 +324,7 @@ Tried offline on an M4 Mac mini, macOS 27.3:
 | GameHub 0.8.613, `wine-proton-arm64_11.0` with FEX-1106, 2026-12-20 and 21 | exits after about 50 s | playable offline in the Practice Range, with one .NET setting changed (below) |
 | the same with Cross86 | the client crashes at start | breakpoint tests fail, so the game wasn't tried |
 
-CrossOver's ARM preview hasn't been tried.
+CrossOver's ARM preview hasn't been tried. CrossOver 27 is [planned for spring 2027](https://www.codeweavers.com/blog/jschmid/2026/12/31/thanks-well-take-it-from-here-crossover-27) and will run natively on Apple silicon, so the shim will probably need ARM support for it.
 
 MetalSharp Wine's arm64 app reaches the menu without the shim. On 2026-12-30 that took about four minutes with 17.0 and a minute and a half with 18.0. With its default graphics (Mullion) the game crashes when a match starts, or a few seconds later, on both versions. With `GRAPHICS_BACKEND=dxvk` matches ran for the two minutes tried, at 25 to 30 fps, and loading one took 3 to 4 minutes on 18.0, against about 30 seconds on 17.0.
 
@@ -403,5 +405,6 @@ That was all in CrossOver. The other setups, all on the Mac mini:
 - Sikarugir: the hunter tutorial, the monster tutorial up to the hunting part, and the Practice Range. No online play.
 - `drshim.dll` v16: a 41-minute session in CrossOver with dozens of resolution and window mode changes, and one of about 40 minutes in Sikarugir, both without a crash. On MetalSharp Wine, the monster tutorial for 15 minutes, with one failed read caught. On Heroic's Wine Staging only the test programs were run with it. GameHub hasn't been tried with it.
 - `drshim.dll` v19: about an hour of solo Hunt vs AI in CrossOver and in Sikarugir, played by a script. The small test programs passed on both. On MetalSharp Wine 18.0 and 18.0.1, the sessions above. In Sikarugir also 39 minutes played by hand. The other setups haven't been tried with it.
-- `drshim.dll` v20: the game only in CrossOver, played by a script: the 50 and 80 minutes above. The small test programs passed in CrossOver and Sikarugir. No session by hand, no online play, and no game session on any other setup yet.
+- `drshim.dll` v20: the game in CrossOver (50 and 80 minutes) and on MetalSharp Wine 18.0.1 (80 minutes), all played by a script, see above. The small test programs passed in CrossOver and Sikarugir. No session by hand, no online play, and no game session on any other setup yet.
+- Client 0.3.0 with Hotfix 8 and v20, signed in, in CrossOver for about six minutes: the new lobby browser opened seven times, with its filters and refresh, without a crash. Joining or hosting a lobby hasn't been tried.
 - Heroic and Wine set up by hand: up to the main menu.
