@@ -1,19 +1,17 @@
 # Heroic Games Launcher
 
-Everything comes from Heroic's own Wine Manager. The Modded Evolve setup crashes on Heroic's Wine-Staging, and the client doesn't open on its Wine-Crossover, so you install with one and play with the other.
+Only checked up to the game's main menu so far, no match yet. If you just want to play, [Sikarugir](Sikarugir.md) and [MetalSharp Wine](MetalSharp.md) are free too and tested further.
 
-Checked up to the game's main menu. A match and online play have not been run this way yet.
+You install with one of Heroic's Wine builds and play with another, because the Modded Evolve setup crashes on Wine-Staging and the client doesn't open on Wine-Crossover.
 
 1. In Heroic, open **Wine Manager** and install **Wine-Crossover-latest** (Wine-Crossover tab) and **Wine-Staging-macOS-latest** (Wine-Staging-macOS tab).
 2. **Library**, **Add Game**. Title: `Modded Evolve`.
 3. **Show Wine settings**. Wine version: **Wine Crossover**. Leave the WinePrefix as it is (`~/Games/Heroic/Prefixes/Modded Evolve`).
 4. **Run Installer First**, choose the Modded Evolve setup file, install, then close the client when it opens.
-5. Open Terminal and run:
+5. Open Terminal, paste this and press Return. It finds the prefix and asks before it changes anything.
 
-   ```
-   curl -L https://github.com/Cyphs/EvolveStage2Mac/archive/refs/heads/main.tar.gz | tar xz
-   cd EvolveStage2Mac-main
-   ./install/install-prefix.sh "$HOME/Games/Heroic/Prefixes/Modded Evolve"
+   ```sh
+   cd ~ && curl -L https://github.com/Cyphs/EvolveStage2Mac/archive/refs/heads/main.tar.gz | tar xz && ./EvolveStage2Mac-main/install.sh
    ```
 
 6. Back in Heroic, **Select Executable**: `drive_c/drshim/PlayEvolve.bat` inside that prefix folder. In the file window, click **Show Options** and set **Format** to **Scripts**, or the file stays greyed out. **Finish**.

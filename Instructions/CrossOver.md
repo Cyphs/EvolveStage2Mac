@@ -1,50 +1,40 @@
 # CrossOver
 
-**Stay on CrossOver 26.3.** CrossOver 27 is [planned for spring 2027](https://www.codeweavers.com/blog/jschmid/2026/12/31/thanks-well-take-it-from-here-crossover-27) and runs natively on Apple silicon. These files only work with the Intel version of Wine, and the install script stops if it's missing. You can [keep using CrossOver 26](https://www.codeweavers.com/blog/mjohnson/2026/6/11/whats-in-and-whats-out-for-crossover-27) after 27 is out, so skip that update when it's offered.
+> [!IMPORTANT]
+> Stay on CrossOver 26.3. Version 27 is [planned for spring 2027](https://www.codeweavers.com/blog/jschmid/2026/12/31/thanks-well-take-it-from-here-crossover-27) and works differently, so these files won't work in it yet. You can [keep using 26](https://www.codeweavers.com/blog/mjohnson/2026/6/11/whats-in-and-whats-out-for-crossover-27) after it's out, so skip that update when it's offered.
 
 1. Set up Modded Evolve in a CrossOver bottle the normal way.
-2. Open Terminal and download this repo. It goes into `EvolveStage2Mac-main` in your home folder:
+2. Quit CrossOver. Open Terminal, paste this and press Return:
 
    ```sh
-   curl -L https://github.com/Cyphs/EvolveStage2Mac/archive/refs/heads/main.tar.gz | tar xz
-   cd EvolveStage2Mac-main
+   cd ~ && curl -L https://github.com/Cyphs/EvolveStage2Mac/archive/refs/heads/main.tar.gz | tar xz && ./EvolveStage2Mac-main/install.sh
    ```
 
-3. In the same window, run this with your bottle's name:
+   It finds your bottle and asks before it changes anything. Say yes to the [freeze fix](#freeze-fix) too.
+3. In CrossOver, select the bottle, click **Run Command**, enter `C:\drshim\PlayEvolve.bat`, tick **Save command as a launcher**, and run it.
+4. The Modded Evolve client opens. Use it like normal, and start it from that launcher every time.
 
-   ```sh
-   ./install/install-crossover.sh "Your Bottle Name"
-   ```
+If macOS asks whether the launcher may run in the background, choose **Allow**. With **Don't Allow** the client hangs when it starts.
 
-4. In CrossOver, select the bottle, click **Run Command**, enter `C:\drshim\PlayEvolve.bat`, tick **Save command as a launcher**, and run it.
-5. The Modded Evolve client opens. Use it like normal.
+## Freeze fix
 
-Start the game from that launcher every time. Started any other way, the files aren't loaded and the game closes during startup again.
+Without it the game can freeze: the picture stops and the music keeps playing. That's a bug in CrossOver's Wine. The fix is a second app, **CrossOver-Evolve**, which uses the same bottles. Your normal CrossOver isn't changed. It only works with CrossOver 26.3.0.39832.
 
-If macOS asks whether the launcher may run in the background, choose **Allow**; with **Don't Allow** the client hangs when it starts.
+The command above offers to make it. The first time you open CrossOver-Evolve, macOS says it's damaged and should be moved to the Trash. It isn't; macOS says that because one file in it was changed.
 
-## Freeze fix (optional)
+1. Click **Cancel**.
+2. Go to System Settings › Privacy & Security, scroll to Security and click **Open Anyway** next to the message about CrossOver-Evolve.
+3. Click **Open** and enter your Mac password.
 
-The game can freeze (picture stops, music keeps playing), most often seen in the Practice Range, because of a bug in CrossOver's Wine. This makes a patched copy of CrossOver that fixes it. Your normal CrossOver isn't changed, and both use the same bottles. Only for CrossOver 26.3.0.39832; the script checks and refuses any other version.
+Then play Evolve from CrossOver-Evolve, with the same launcher. Don't run it and your normal CrossOver at the same time, and skip any update it offers, because that would undo the fix.
 
-1. Quit CrossOver.
-2. In Terminal, in the `EvolveStage2Mac-main` folder (`cd ~/EvolveStage2Mac-main`):
-
-   ```sh
-   ./install/install-crossover-fix.sh
-   ```
-
-   It makes `CrossOver-Evolve.app` next to your CrossOver (set `CROSSOVER_APP` if CrossOver isn't in `/Applications`).
-3. Open CrossOver-Evolve. The first time, macOS says it's damaged and should be moved to the Trash. It isn't damaged; macOS says that because a file in it was changed. Click **Cancel**, go to System Settings › Privacy & Security, scroll to Security and click **Open Anyway** next to the message about CrossOver-Evolve. Click **Open** and enter your Mac password.
-4. Start Evolve from your launcher in CrossOver-Evolve, as before. Don't run CrossOver and CrossOver-Evolve at the same time.
-
-If you made it before v0.8 (December 21, 2026), run the script again to get the current `ntdll.so` (delete `CrossOver-Evolve.app.old` afterwards). To undo it, delete `CrossOver-Evolve.app`. If CrossOver-Evolve offers to update itself, skip it: the update would replace the fixed file. The fix is built for one CrossOver version, so after you update your normal CrossOver, the script refuses until there's a build for the new version. What's in the patch and its source: [wine/README.md](../wine/README.md).
-
-`install-crossover.sh` copies `bin/` to `C:\drshim` in the bottle and replaces the bottle's `robocopy.exe`, which in CrossOver is a stub that copies nothing (the cause of the update loop). If CrossOver or your bottles are somewhere unusual, set `CROSSOVER_APP` or `CX_BOTTLE_PATH` first.
+If yours is from before v0.8 (December 21, 2026), the command above notices and offers to make it again. Delete `CrossOver-Evolve.app.old` afterwards. To undo the fix, delete `CrossOver-Evolve.app`. [What's in the patch](../wine/README.md).
 
 ## Settings
 
 Windows 10 64-bit bottle, Graphics **DXMT**, MSync on, DLSS off, High Resolution Mode off. On the base M4 Mac mini, 1080p on medium settings in the game is very playable.
+
+Turn off **Low Power Mode** on your Mac before playing (System Settings › Energy, or Battery on a MacBook). In one match on the Mac mini the game averaged about 35 fps with it on and about 70 with it off.
 
 Graphics backends compared on the base M4 Mac mini, same level, 1920x1200, about three minutes each (on Hotfix-11):
 
@@ -57,3 +47,20 @@ Graphics backends compared on the base M4 Mac mini, same level, 1920x1200, about
 These were measured with the game capped at 60 fps and vsync on. Uncapped with vsync off also works and can go much higher, depending on the map and video settings. Try both and see which you prefer.
 
 The problems this repo deals with happen on every backend.
+
+<details>
+<summary>Doing it without the questions, and CrossOver in an unusual place</summary>
+
+In the `EvolveStage2Mac-main` folder:
+
+```sh
+./install/install-crossover.sh "Your Bottle Name"
+```
+
+```sh
+./install/install-crossover-fix.sh
+```
+
+The first one copies `bin/` to `C:\drshim` in the bottle and replaces the bottle's `robocopy.exe`, a stub in CrossOver that copies nothing, which is why **Install update** loops. If CrossOver or your bottles are somewhere unusual, set `CROSSOVER_APP` or `CX_BOTTLE_PATH` first; that works for `install.sh` too.
+
+</details>

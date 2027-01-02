@@ -8,9 +8,9 @@ jobs:
   check:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Scripts can be read
-        run: for f in install/*.sh tools/*.sh src/*.sh; do sh -n "$f" || exit 1; done
+        run: for f in install.sh install/*.sh tools/*.sh src/*.sh; do sh -n "$f" || exit 1; done
       - name: Links and checksums
         run: python3 .github/check-pages.py
       - name: Build from source

@@ -2,7 +2,7 @@
 
 For people who already run Wine from Terminal. Stock Wine can't run the Modded Evolve setup, and the older Wine that can run it can't run the client, so you install with one build and play with another.
 
-Checked up to the game's main menu. A match and online play have not been run this way yet.
+Only checked up to the game's main menu so far, no match yet. For the easy way, take [Sikarugir](Sikarugir.md) or [MetalSharp Wine](MetalSharp.md).
 
 You need Rosetta (`softwareupdate --install-rosetta`) and three downloads:
 
@@ -32,7 +32,7 @@ cd EvolveStage2Mac-main
 ./install/install-prefix.sh "$WINEPREFIX" "$WINE" "/path/to/dxvk/x64"
 ```
 
-The `wineserver` line waits until the first Wine has fully closed. To update this repo's files later, follow [these steps](../README.md#getting-a-newer-version-of-these-files). For the install command, set `WINEPREFIX` and `WINE` again and run only the last line. Start the client with this every time:
+The `wineserver` line waits until the first Wine has fully closed. To update these files later, set `WINEPREFIX` and `WINE` again, run the `curl` and `cd` lines, then only the last line. Start the client with this every time:
 
 ```
 DYLD_INSERT_LIBRARIES="$WINEPREFIX/drive_c/drshim/winefix.dylib" "$WINE" cmd /c 'C:\drshim\PlayEvolve.bat'

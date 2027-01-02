@@ -1,0 +1,38 @@
+name: Something doesn't work
+description: The game closes, freezes, won't start, or the setup fails.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please try the newest files first ([how](https://github.com/Cyphs/EvolveStage2Mac#update)) and have a look at [Troubleshooting](https://github.com/Cyphs/EvolveStage2Mac/blob/main/Instructions/Troubleshooting.md).
+  - type: dropdown
+    id: setup
+    attributes:
+      label: What do you run it with?
+      options: [CrossOver, CrossOver-Evolve (with the freeze fix), Sikarugir, MetalSharp Wine, GameHub, Heroic, Wine set up by hand, I couldn't get that far]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Its version
+      placeholder: for example 26.3
+  - type: input
+    id: mac
+    attributes:
+      label: Your Mac and macOS version
+      placeholder: for example M4 Mac mini 16 GB, macOS 27.3
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you were doing, what you saw, and whether it happens every time.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Drag in the evolve-logs zip if you have one ([how to make it](https://github.com/Cyphs/EvolveStage2Mac/blob/main/Instructions/Troubleshooting.md#checking-it-loaded)). Anything you add here is public, so look through it first.

@@ -6,7 +6,7 @@ What goes wrong with Modded Evolve Stage 2 under Wine on Apple Silicon Macs, wha
 - [For Wine and wrapper developers](#for-wine-and-wrapper-developers): three bugs in Wine on macOS, with patches, and how other Wine builds behave.
 - [For anyone digging into this themselves](#for-anyone-digging-into-this-themselves): how it was tested, and what to watch out for.
 
-Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 to 27.3, M4 and M5, client 0.2.113 to 0.3.0, Patch-1.3-Hotfix-11 to Patch 1.4.1 Hotfix 8.
+Environment: CrossOver 26.3.0 (Wine on Rosetta 2), macOS 27.0 to 27.3, M4 and M5, client 0.2.113 to 0.3.3, Patch-1.3-Hotfix-11 to Patch 1.4.1 Hotfix 10.
 
 ## For the Modded Evolve developers
 
@@ -407,4 +407,6 @@ That was all in CrossOver. The other setups, all on the Mac mini:
 - `drshim.dll` v19: about an hour of solo Hunt vs AI in CrossOver and in Sikarugir, played by a script. The small test programs passed on both. On MetalSharp Wine 18.0 and 18.0.1, the sessions above. In Sikarugir also 39 minutes played by hand. The other setups haven't been tried with it.
 - `drshim.dll` v20: the game in CrossOver (50 and 80 minutes) and on MetalSharp Wine 18.0.1 (80 minutes), all played by a script, see above. The small test programs passed in CrossOver and Sikarugir. No session by hand, no online play, and no game session on any other setup yet.
 - Client 0.3.0 with Hotfix 8 and v20, signed in, in CrossOver for about six minutes: the new lobby browser opened seven times, with its filters and refresh, without a crash. Joining or hosting a lobby hasn't been tried.
+- Client 0.3.3 with Hotfix 10 and v20, signed in, in CrossOver for 21 minutes: the update installed on the first try. In the lobby browser, refresh, Back with the mouse, making a private lobby and the observer setting all worked. Then an eleven-minute Arena match against the AI, played by a script, without a pause over 0.2 s. Not tried, because they need a second player: joining, public lobbies, and the replay and event log after a lobby match.
+- Low Power Mode on the Mac mini, in that match: 31 to 39 fps per half minute with it on, 67 to 86 with it off. The slowest 1% went from 15 to 26 fps up to 46 to 65.
 - Heroic and Wine set up by hand: up to the main menu.

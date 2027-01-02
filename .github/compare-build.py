@@ -3,7 +3,8 @@
 
 Windows files carry the time they were built and a checksum, so those bytes are left out. Of Mac files only the contents
 are compared, not the headers, which name the version of Apple's tools. Another version of the compiler can give different
-code from the same source, so a difference is a warning to look at, not an error."""
+code from the same source, so a difference is a warning to look at, not an error. For Mac files, where GitHub's compiler
+is usually not the one used here, it's only a note."""
 import glob, os, struct, sys
 
 def plain(path):
@@ -42,5 +43,6 @@ for n in names:
         print(f'same       {n}')
     else:
         print(f'DIFFERENT  {n}')
-        print(f'::warning file={n}::{n} is not what the source builds here. Was it rebuilt after the last change?')
+        kind = 'notice' if n.endswith('.dylib') else 'warning'
+        print(f'::{kind} file={n}::{n} is not what the source builds here. Was it rebuilt after the last change?')
 sys.exit(bool(missing) or not names)
